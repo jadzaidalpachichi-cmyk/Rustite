@@ -20,6 +20,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 
@@ -152,7 +153,15 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(4), dp(6), dp(4), dp(6))
             background = rounded(panelColor, 14)
         }
-        contentRow.addView(tabRail, LinearLayout.LayoutParams(dp(62), -1).apply { rightMargin = dp(7) })
+        val tabScroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(tabRail, ScrollView.LayoutParams(-1, -2))
+        }
+        contentRow.addView(tabScroll, LinearLayout.LayoutParams(dp(62), -1).apply {
+            rightMargin = dp(7)
+        })
 
         browser = WebView(this)
         browser.setBackgroundColor(Color.WHITE)
