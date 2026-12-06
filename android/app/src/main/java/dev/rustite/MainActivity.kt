@@ -367,6 +367,7 @@ class MainActivity : ComponentActivity() {
     private fun showBrowserMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         menu.menu.add("Check for updates").setOnMenuItemClickListener { checkForUpdates(); true }
+        menu.menu.add("Secure DNS · Android Private DNS").setOnMenuItemClickListener { openSecureDnsSettings(); true }
         menu.menu.add("Reload").setOnMenuItemClickListener { browser.reload(); true }
         menu.menu.add("Home").setOnMenuItemClickListener { loadHome(); true }
         menu.menu.add("New tab").setOnMenuItemClickListener { addTab(); true }
@@ -391,6 +392,23 @@ class MainActivity : ComponentActivity() {
             true
         }
         menu.show()
+    }
+
+    private fun openSecureDnsSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            Toast.makeText(this, "Android Private DNS requires Android 9 or newer.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS"))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                Toast.makeText(this, "Open Network settings, then choose Private DNS.", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                Toast.makeText(this, "Could not open Android Private DNS settings.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun checkForUpdates() {
