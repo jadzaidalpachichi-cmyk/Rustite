@@ -365,9 +365,11 @@ class MainActivity : ComponentActivity() {
     private fun closeSelectedTabs() {
         if (selectedTabs.isEmpty()) return
         if (selectedTabs.size >= tabs.size) selectedTabs.remove(activeTab)
+        val oldActive = activeTab
+        val removedBeforeActive = selectedTabs.count { it < oldActive }
         selectedTabs.sortedDescending().forEach { if (it in tabs.indices) tabs.removeAt(it) }
         if (tabs.isEmpty()) tabs.add(TabState())
-        activeTab = activeTab.coerceIn(0, tabs.lastIndex)
+        activeTab = (oldActive - removedBeforeActive).coerceIn(0, tabs.lastIndex)
         selectedTabs.clear()
         selectionMode = false
         loadTabAt(activeTab)
