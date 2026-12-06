@@ -1,33 +1,29 @@
-# Rustite on Tablets
+# Android-only Rustite target
 
-Rustite's first tablet target is **Android tablets**. The current Rust launcher is a desktop prototype; it does not yet run as an Android app. This document defines the tablet port so we do not mistake a command-line demo for tablet support.
+Rustite supports **Android devices only**. Android phones and tablets are the intended hardware; no desktop, iOS, or web runtime is a supported target.
 
-## Tablet experience
+## Original Rustite idea
 
-- Design for landscape and portrait, including split-screen and resizable windows.
-- Use touch-sized controls (at least 48 dp), visible focus, and keyboard support.
-- Keep the app library and launch action simple: browse, open, back, and app details.
-- Support stylus and external keyboard without requiring either.
-- Respect system insets, display cutouts, and Android back navigation.
-- Use adaptive layouts: compact navigation on narrow widths, persistent side navigation on wide screens.
+A `.rustite.html` file is a Rustite launch descriptor, not a normal web page. Opening it should select and launch a Rustite app whose implementation can be authored in Java, C++, Rust, or Python.
 
-## Architecture
+Android's platform constraints mean the language implementation must be packaged for Android:
+- Java: Android-compatible bytecode and APIs
+- C++: NDK-built shared libraries (JNI)
+- Rust: Android-targeted shared libraries (JNI/FFI)
+- Python: bundled Android-compatible interpreter/runtime
 
-1. **Android shell:** a native Android application owns the screen, app library, file picker, lifecycle, and permissions.
-2. **Rustite descriptor:** keep the existing UTF-8 `.rustite.html` key/value descriptor format as a manifest-like file, not a web page.
-3. **Runtime boundary:** replace desktop process launching with a platform runtime interface. Android cannot assume that `c++`, `rustc`, `python`, or `javac` are installed or can be launched like desktop tools.
-4. **Packaged apps:** tablet builds should use signed, packaged runtime components and explicit capabilities. Do not execute arbitrary downloaded code.
-5. **Rendering:** choose a native Android UI/rendering backend first; add a cross-platform graphics API behind an interface later.
+The descriptor is an app entry/manifest, not a way to compile arbitrary source code on the device. Rustite should run packaged, permission-declared apps, not downloaded code with unrestricted access.
 
-## Build status
+## Current implementation
 
-This is a design/implementation checklist, not a claim that an Android APK exists. The current `src/main.rs` launcher remains desktop-only and is not sandboxed. Tablet support is complete only after an Android project can build, install, and pass touch/layout tests on an emulator and a physical tablet.
+The `android/` directory contains an Android app shell, launcher activity, document picker, and descriptor reader. It can receive/open a descriptor and display its name/language/entry.
 
-## Suggested milestones
+**Not yet implemented:** launching packaged language modules, a native graphics/app UI API, app packaging, runtime isolation, and a complete `.rustite.html` file association. The Android project has not been built and tested into an APK in this session.
 
-- [ ] Create Android app shell and Gradle build
-- [ ] Add adaptive tablet navigation and app library
-- [ ] Open/import Rustite descriptors using Android's document picker
-- [ ] Define packaged runtime and capability permissions
-- [ ] Add safe execution model (no unrestricted downloaded code)
-- [ ] Test portrait, landscape, split-screen, keyboard, and stylus
+## Adaptive device UI
+
+- Android phones and tablets, portrait and landscape
+- Split-screen and resizable windows
+- Touch-first controls with keyboard and stylus support
+- Adaptive navigation and system insets
+- Android back navigation and document picker
