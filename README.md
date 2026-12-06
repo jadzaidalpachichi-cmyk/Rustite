@@ -1,19 +1,17 @@
 # Rustite
 
-Rustite is an **Android-only native-first app runtime**. A file ending in `.rustite.html` is a launch descriptor, not a conventional HTML website. The goal is for the Android device to open that descriptor and start its associated Rustite app.
+Rustite is an **Android-only native-first app runtime**. A `.rustite.html` file is a launch descriptor, not a conventional HTML website. The intended experience is to open the descriptor and launch its associated native Android app.
 
-## Current implementation
+## What is implemented now
 
-- Android project under `android/` (phones and tablets).
-- Launcher screen and Android document picker.
-- Reads UTF-8 descriptors, validates known fields, rejects duplicate/unknown keys, limits descriptor size, and checks relative entry paths and Android package IDs.
-- Accepts a descriptor sent to Rustite through an Android `ACTION_VIEW` intent.
+- Android launcher screen and document picker.
+- UTF-8 descriptor parser with a 64 KiB limit, known-field/duplicate checks, language validation, relative-entry validation, and Android package-ID validation.
+- Android content-URI `ACTION_VIEW` support for the descriptor extension.
+- If the descriptor contains a `package` field, Rustite attempts to launch that installed Android app.
 
-**Important:** This is still the launcher/descriptor foundation. It does not yet install or launch an app package, execute source, provide a Rustite UI framework, or sandbox app code. No release APK has been built or tested in this repository yet.
+This is an early launcher prototype. It does **not** yet create/install app packages, compile source code, provide a Rustite native UI framework, or sandbox app code. A successful APK build/device test has not yet been confirmed; a GitHub Actions build workflow has been added.
 
-## Descriptor format
-
-The descriptor is a small UTF-8 key/value manifest. Lines beginning with `#` are comments.
+## Descriptor
 
 ```ini
 name = Hello Rustite
@@ -23,28 +21,23 @@ package = dev.example.hello
 version = 1
 ```
 
-Allowed fields: `name`, `language`, `entry`, `package`, and `version`. Supported language labels: `java`, `cpp`, `rust`, and `python`.
+Allowed keys: `name`, `language`, `entry`, `package`, `version`. Languages: `java`, `cpp`, `rust`, `python`.
 
-## How language implementations fit Android
+## Language support on Android
 
-Android cannot directly run arbitrary desktop source files:
+The app source must be packaged for Android:
 
-- **Java:** compile into Android-compatible bytecode and package it in an APK.
-- **C++:** compile for Android ABIs and expose native functionality through JNI.
-- **Rust:** compile for Android ABIs and expose native functionality through JNI/FFI.
-- **Python:** bundle an Android-compatible interpreter and app libraries.
+- Java: Android-compatible bytecode in an APK.
+- C++: Android NDK library with JNI.
+- Rust: Android-targeted native library with JNI/FFI.
+- Python: bundled Android-compatible interpreter/runtime.
 
-The descriptor must resolve to a packaged, installable Android app/runtime. It must not act as a command to compile or execute untrusted source files.
+A descriptor is a manifest for an installed package; it must not compile or execute arbitrary source code from the file.
 
 ## Build
 
-Open the `android/` directory in Android Studio with Android SDK 35 and JDK 17+. Build the `app` module. The source has not yet been verified by a successful Gradle/APK build.
+Open `android/` in Android Studio with Android SDK 35 and JDK 17. See [Android instructions](android/README.md). The CI workflow builds a debug APK and uploads it as an artifact when the workflow completes successfully.
 
 ## Roadmap
 
-1. Complete and test descriptor/document handling.
-2. Define Rustite app package format and signing.
-3. Add a native Android app launch contract.
-4. Build Java, C++/JNI, Rust/JNI, and Python runtime adapters.
-5. Design the native UI API and permission model.
-6. Add app isolation, package verification, and lifecycle handling.
+App bundle/signing format, robust package resolution, language adapters, native UI API, permission model, isolation, and end-to-end Android testing.
