@@ -1,79 +1,169 @@
 package dev.rustite
 
 import android.app.Activity
-import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import java.io.BufferedReader
+import java.io.InputStreamReader
 
+/**
+ * Android-only Rustite descriptor inspector/launcher shell.
+ *
+ * This deliberately does not execute source code. A descriptor can only refer
+ * to an Android package/runtime artifact in a future runtime implementation.
+ */
 class MainActivity : Activity() {
     private lateinit var status: TextView
 
+    private val documentPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let(::readDescriptor)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(28, 28, 28, 28)
         }
-        val title = TextView(this).apply {
-            text = "Rustite for Android"
-            textSize = 28f
-        }
+        root.addView(TextView(this).apply {
+            text = "Rustite"
+            textSize = 32f
+        })
         status = TextView(this).apply {
-            text = "Open a .rustite.html app descriptor to launch a packaged Rustite app."
-            textSize = 18f
+            text = "Choose a .rustite.html launch descriptor.\n\nRustite apps are Android packages, not ordinary web pages."
+            textSize = 17f
             setPadding(0, 24, 0, 24)
         }
-        val open = Button(this).apply {
-            text = "Choose Rustite app"
+        root.addView(status)
+        root.addView(Button(this).apply {
+            text = "Open Rustite descriptor"
             minHeight = 56
             setOnClickListener {
-                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    type = "*/*"
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                }
-                startActivityForResult(pick, PICK_DESCRIPTOR)
+                documentPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
             }
-        }
-        root.addView(title)
-        root.addView(status)
-        root.addView(open)
+        })
         setContentView(root)
-        if (intent?.action == Intent.ACTION_VIEW) intent.data?.let(::openDescriptor)
-    }
 
-    @Deprecated("Use Activity Result APIs in a later iteration")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == PICK_DESCRIPTOR && resultCode == RESULT_OK) {
-            data?.data?.let(::openDescriptor)
+        if (intent?.action == Intent.ACTION_VIEW) {
+            intent.data?.let(::readDescriptor)
         }
     }
 
-    private fun openDescriptor(uri: Uri) {
+    private fun readDescriptor(uri: Uri) {
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment.orEmpty()
+        if (!displayName.endsWith(".rustite.html", ignoreCase = true)) {
+            status.text = "Unsupported file. Select a file ending in .rustite.html."
+            return
+        }
+
         try {
-            contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                val fields = reader.readLines()
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("=") }
-                    .associate {
-                        val parts = it.split("=", limit = 2)
-                        parts[0].trim().lowercase() to parts[1].trim().trim('"')
+            val content = contentResolver.openInputStream(uri)?.use { input ->
+                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
+                    val result = StringBuilder()
+                    val buffer = CharArray(2048)
+                    var total = 0
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_DESCRIPTOR_BYTES) {
+                            throw IllegalArgumentException("Descriptor exceeds 64 KiB.")
+                        }
+                        result.append(buffer, 0, count)
                     }
-                val appName = fields["name"] ?: uri.lastPathSegment ?: "Rustite app"
-                val language = fields["language"]?.lowercase()
-                val entry = fields["entry"]
-                status.text = "$appName\nLanguage: ${language ?: "not specified"}\nEntry: ${entry ?: "not specified"}\n\nAndroid launcher shell is active. Apps must be packaged with their Android runtime; arbitrary source files cannot be compiled or executed directly on-device."
+                    result.toString()
+                }
+            } ?: throw IllegalArgumentException("The selected document could not be opened.")
+
+            val descriptor = parseDescriptor(content)
+            val appName = descriptor["name"] ?: displayName.removeSuffix(".rustite.html")
+            val language = descriptor["language"] ?: "unspecified"
+            val entry = descriptor["entry"] ?: "(not declared)"
+            val packageName = descriptor["package"]
+
+            status.text = buildString {
+                appendLine(appName)
+                appendLine()
+                appendLine("Language: $language")
+                appendLine("Entry: $entry")
+                if (packageName != null) {
+                    appendLine("Android package: $packageName")
+                }
+                appendLine()
+                append("Descriptor parsed successfully. Runtime launch is not implemented yet; ")
+                append("Rustite must resolve a signed/installed Android app package rather than ")
+                append("compile or execute arbitrary source from this file.")
             }
-        } catch (e: Exception) {
-            status.text = "Could not read descriptor: ${e.message}"
+        } catch (error: Exception) {
+            status.text = "Invalid Rustite descriptor\n\n${error.message ?: "Could not read the file."}"
         }
     }
 
-    companion object { private const val PICK_DESCRIPTOR = 41 }
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        cursor.getString(cursor.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME))
+                    } else null
+                }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun parseDescriptor(text: String): Map<String, String> {
+        val fields = linkedMapOf<String, String>()
+        text.lineSequence().forEachIndexed { index, raw ->
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
+            val separator = line.indexOf('=')
+            if (separator <= 0) {
+                throw IllegalArgumentException("Line ${index + 1}: expected key = value.")
+            }
+            val key = line.substring(0, separator).trim().lowercase()
+            val value = line.substring(separator + 1).trim().removeSurrounding("\"")
+            if (key !in ALLOWED_KEYS) {
+                throw IllegalArgumentException("Line ${index + 1}: unknown field '$key'.")
+            }
+            if (value.isBlank()) {
+                throw IllegalArgumentException("Line ${index + 1}: '$key' cannot be empty.")
+            }
+            if (fields.put(key, value) != null) {
+                throw IllegalArgumentException("Line ${index + 1}: duplicate field '$key'.")
+            }
+        }
+
+        val language = fields["language"]?.lowercase()
+        if (language != null && language !in SUPPORTED_LANGUAGES) {
+            throw IllegalArgumentException("language must be java, cpp, rust, or python.")
+        }
+        fields["entry"]?.let { entry ->
+            if (entry.startsWith("/") || entry.split('/').any { it == ".." } || '\\' in entry) {
+                throw IllegalArgumentException("entry must be a relative path inside the app package.")
+            }
+        }
+        fields["package"]?.let { packageName ->
+            if (!PACKAGE_NAME.matches(packageName)) {
+                throw IllegalArgumentException("package must be a valid Android application ID.")
+            }
+        }
+        return fields
+    }
+
+    companion object {
+        private const val MAX_DESCRIPTOR_BYTES = 64 * 1024
+        private val ALLOWED_KEYS = setOf("name", "language", "entry", "package", "version")
+        private val SUPPORTED_LANGUAGES = setOf("java", "cpp", "rust", "python")
+        private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
+    }
 }
