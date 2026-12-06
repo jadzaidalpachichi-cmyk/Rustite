@@ -21,5 +21,9 @@ entry = hello.py
 
 Paths resolve relative to the descriptor. Supported languages: python, cpp, rust, java. C++ uses c++, Rust uses rustc, Java uses javac/java. Only launch trusted apps: the prototype runs with your current OS user permissions and is not sandboxed.
 
+## Tablet support
+
+Rustite is being designed tablet-first, with Android tablets as the first target: adaptive portrait/landscape layouts, touch-friendly controls, split-screen support, and keyboard/stylus access. The current launcher is desktop-only; there is **not an Android APK yet**. See [Tablet Support](docs/TABLET_SUPPORT.md) for the implementation plan.
+
 ## Vision
 Rustite aims to become a native application browser/runtime where a launcher file opens an app implemented outside the web stack. Roadmap: desktop shell, graphics/UI API, inter-language bridge, permissions/sandbox, packaging, and system file association.
