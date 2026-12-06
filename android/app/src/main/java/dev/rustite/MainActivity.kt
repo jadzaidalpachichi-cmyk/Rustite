@@ -109,7 +109,7 @@ class MainActivity : Activity() {
             if (packageName != null) {
                 val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
                 if (launchIntent == null) {
-                    status.append("\\n\\nPackage not found or not launchable. Install the app first.")
+                    status.append("\n\nPackage not found or not launchable. Install the app first.")
                 } else {
                     launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(launchIntent)
