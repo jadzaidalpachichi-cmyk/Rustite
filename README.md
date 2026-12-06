@@ -11,7 +11,10 @@ Rustite is an **Android-only native-first app runtime**. A `.rustite.html` file 
 
 This is an early launcher prototype. It does **not** yet create/install app packages, compile source code, provide a Rustite native UI framework, or sandbox app code. A successful APK build/device test has not yet been confirmed; a GitHub Actions build workflow has been added.
 
-## Descriptor
+## Descriptor and package contract
+
+The current descriptor is a UTF-8 key/value file despite the `.rustite.html` suffix. The format and security boundary are documented in [App Package Format Draft 0.1](docs/APP_PACKAGE_FORMAT.md); the proposed native app requirements are in [Android App API Draft](docs/ANDROID_APP_API_DRAFT.md). These are design drafts, not a finalized executable bundle specification.
+
 
 ```ini
 name = Hello Rustite
@@ -37,6 +40,8 @@ A descriptor is a manifest for an installed package; it must not compile or exec
 ## Build
 
 Open `android/` in Android Studio with Android SDK 35 and JDK 17. See [Android instructions](android/README.md). The CI workflow builds a debug APK and uploads it as an artifact when the workflow completes successfully.
+
+See [Android example descriptor](examples/hello/Hello.rustite.html).
 
 ## Roadmap
 
