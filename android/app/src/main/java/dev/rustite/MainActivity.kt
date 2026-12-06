@@ -29,6 +29,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
     private lateinit var pageTitle: TextView
+    private lateinit var tabRail: LinearLayout
+    private val tabs = mutableListOf<TabState>()
+    private var activeTab = 0
+    private var tabsVisible = true
+    private data class TabState(var url: String = "rustite://home", var title: String = "New tab")
 
     private val backgroundColor = Color.rgb(13, 14, 19)
     private val panelColor = Color.rgb(25, 27, 35)
@@ -69,6 +74,10 @@ class MainActivity : ComponentActivity() {
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        header.addView(makeButton("▥", panelColor, accentColor, 42).apply {
+            contentDescription = "Show or hide side tabs"
+            setOnClickListener { toggleTabs() }
+        })
         header.addView(makeButton("⋮", panelColor, textColor, 42).apply {
             contentDescription = "Browser menu"
             setOnClickListener { showBrowserMenu(it) }
@@ -134,6 +143,17 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(pageTitle)
 
+        val contentRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        tabRail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            background = rounded(panelColor, 14)
+        }
+        contentRow.addView(tabRail, LinearLayout.LayoutParams(dp(62), -1).apply { rightMargin = dp(7) })
+
         browser = WebView(this)
         browser.setBackgroundColor(Color.WHITE)
         browser.settings.javaScriptEnabled = true
@@ -147,7 +167,13 @@ class MainActivity : ComponentActivity() {
                 progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                pageTitle.text = title?.uppercase()?.ifBlank { "RUSTITE BROWSER" } ?: "RUSTITE BROWSER"
+                val safeTitle = title?.ifBlank { "New tab" } ?: "New tab"
+                pageTitle.text = safeTitle.uppercase()
+                if (tabs.isNotEmpty()) {
+                    tabs[activeTab].title = safeTitle
+                    tabs[activeTab].url = browser.url ?: tabs[activeTab].url
+                    refreshTabRail()
+                }
             }
         }
         browser.webViewClient = object : WebViewClient() {
@@ -157,14 +183,22 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 address.setText(if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty())
+                if (tabs.isNotEmpty()) tabs[activeTab].url = url.orEmpty()
             }
             override fun onPageFinished(view: WebView?, url: String?) {
-                address.setText(url.orEmpty())
+                address.setText(if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty())
+                if (tabs.isNotEmpty()) {
+                    tabs[activeTab].url = if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty()
+                    refreshTabRail()
+                }
             }
         }
-        root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
+        contentRow.addView(browser, LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(contentRow, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
         setContentView(root)
 
+        tabs.add(TabState())
+        refreshTabRail()
         if (savedInstanceState != null) {
             if (browser.restoreState(savedInstanceState) == null) loadHome()
         } else loadHome()
@@ -196,6 +230,9 @@ class MainActivity : ComponentActivity() {
         val menu = PopupMenu(this, anchor)
         menu.menu.add("Reload").setOnMenuItemClickListener { browser.reload(); true }
         menu.menu.add("Home").setOnMenuItemClickListener { loadHome(); true }
+        menu.menu.add("New tab").setOnMenuItemClickListener { addTab(); true }
+        menu.menu.add(if (tabsVisible) "Hide side tabs" else "Show side tabs")
+            .setOnMenuItemClickListener { toggleTabs(); true }
         menu.menu.add("Find in page").setOnMenuItemClickListener {
             browser.showFindDialog(null, true)
             true
@@ -212,9 +249,75 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun loadHome() {
+        if (tabs.isNotEmpty()) {
+            tabs[activeTab].url = "rustite://home"
+            tabs[activeTab].title = "Rustite Home"
+        }
         browser.loadDataWithBaseURL(HOME_URL, HOME_HTML, "text/html", "UTF-8", null)
         address.setText("rustite://home")
         pageTitle.text = "RUSTITE HOME"
+    }
+
+    private fun toggleTabs() {
+        tabsVisible = !tabsVisible
+        tabRail.visibility = if (tabsVisible) View.VISIBLE else View.GONE
+    }
+
+    private fun refreshTabRail() {
+        if (!::tabRail.isInitialized) return
+        tabRail.removeAllViews()
+        tabs.forEachIndexed { index, tab ->
+            val tabButton = makeButton((index + 1).toString(),
+                if (index == activeTab) accentColor else backgroundColor, Color.WHITE, 48).apply {
+                textSize = 16f
+                contentDescription = "Tab ${index + 1}: ${tab.title}"
+                setOnClickListener { switchTab(index) }
+                setOnLongClickListener {
+                    if (tabs.size > 1) closeTab(index)
+                    true
+                }
+            }
+            tabRail.addView(tabButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+                bottomMargin = dp(7)
+            })
+        }
+        tabRail.addView(makeButton("+", backgroundColor, accentColor, 48).apply {
+            contentDescription = "New tab"
+            setOnClickListener { addTab() }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        tabRail.addView(TextView(this).apply {
+            text = "HOLD\nTO\nCLOSE"
+            textSize = 7f
+            gravity = Gravity.CENTER
+            setTextColor(mutedColor)
+            setPadding(0, dp(8), 0, 0)
+        })
+    }
+
+    private fun addTab() {
+        tabs.add(TabState())
+        activeTab = tabs.lastIndex
+        refreshTabRail()
+        loadHome()
+    }
+
+    private fun switchTab(index: Int) {
+        if (index !in tabs.indices || index == activeTab) return
+        tabs[activeTab].url = browser.url ?: tabs[activeTab].url
+        activeTab = index
+        refreshTabRail()
+        val target = tabs[index].url
+        if (target == "rustite://home" || target.isBlank()) loadHome() else browser.loadUrl(target)
+    }
+
+    private fun closeTab(index: Int) {
+        if (tabs.size <= 1 || index !in tabs.indices) return
+        tabs.removeAt(index)
+        if (index < activeTab) activeTab--
+        else if (index == activeTab) activeTab = minOf(index, tabs.lastIndex)
+        refreshTabRail()
+        val target = tabs[activeTab].url
+        if (target == "rustite://home" || target.isBlank()) loadHome() else browser.loadUrl(target)
     }
 
     private fun navigate(input: String) {
@@ -223,6 +326,9 @@ class MainActivity : ComponentActivity() {
         val candidate = if (text.contains(" ") || (!text.contains(".") && !text.startsWith("http"))) {
             "https://www.google.com/search?q=" + Uri.encode(text)
         } else if (text.startsWith("http://") || text.startsWith("https://")) text else "https://$text"
+        tabs[activeTab].url = candidate
+        tabs[activeTab].title = candidate
+        refreshTabRail()
         browser.loadUrl(candidate)
         address.clearFocus()
     }
