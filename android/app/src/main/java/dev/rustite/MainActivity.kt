@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         })
         address = EditText(this).apply {
             hint = "Search or enter website"
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             textSize = 15f
             setSelectAllOnFocus(false)
