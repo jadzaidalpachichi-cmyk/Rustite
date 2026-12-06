@@ -1,6 +1,5 @@
 package dev.rustite
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -8,6 +7,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -18,7 +18,7 @@ import java.io.InputStreamReader
  * This deliberately does not execute source code. A descriptor can only refer
  * to an Android package/runtime artifact in a future runtime implementation.
  */
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
 
     private val documentPicker =
