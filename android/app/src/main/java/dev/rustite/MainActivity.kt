@@ -21,7 +21,7 @@ import androidx.activity.ComponentActivity
 
 /**
  * Rustite's first embedded Android browser.
- * Uses Android System WebView; it does not require a descriptor file.
+ * Uses Android System WebView and opens directly into the web.
  */
 class MainActivity : ComponentActivity() {
     private lateinit var browser: WebView
