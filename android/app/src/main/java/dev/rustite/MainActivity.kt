@@ -15,6 +15,11 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.animation.ObjectAnimator
+import android.animation.AnimatorSet
+import android.view.animation.DecelerateInterpolator
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -40,6 +45,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var pageTitle: TextView
     private lateinit var tabRail: LinearLayout
+    private lateinit var pageOverlay: LinearLayout
+    private lateinit var loadingLabel: TextView
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var loadingAnimator: AnimatorSet? = null
+    private var pageLoadFailed = false
+    private val showLoadingOverlay = Runnable { if (!pageLoadFailed && ::pageOverlay.isInitialized) { pageOverlay.visibility = View.VISIBLE; startCraneAnimation() } }
     private val tabs = mutableListOf<TabState>()
     private var activeTab = 0
     private var tabsVisible = true
@@ -231,10 +242,46 @@ class MainActivity : ComponentActivity() {
                 return uri.scheme?.lowercase() !in listOf("http", "https")
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                pageLoadFailed = false
+                pageOverlay.visibility = View.GONE
+                loadingAnimator?.cancel()
+                uiHandler.removeCallbacks(showLoadingOverlay)
+                uiHandler.postDelayed(showLoadingOverlay, 450)
                 address.setText(if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty())
                 if (tabs.isNotEmpty()) tabs[activeTab].url = if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty()
             }
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                if (request?.isForMainFrame == true) {
+                    pageLoadFailed = true
+                    uiHandler.removeCallbacks(showLoadingOverlay)
+                    loadingAnimator?.cancel()
+                    pageOverlay.visibility = View.VISIBLE
+                    loadingLabel.text = "CRANE ERROR · CARGO DROPPED"
+                    val crane = pageOverlay.getChildAt(0) as? TextView
+                    crane?.text = "🏗️  💥"
+                    val cargo = pageOverlay.getChildAt(1) as? LinearLayout
+                    cargo?.removeAllViews()
+                    cargo?.addView(TextView(this@MainActivity).apply {
+                        text = "💣   💣   💣\n↘   ↘   ↘\n💥  ✴  💥"
+                        textSize = 27f
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                    })
+                    loadingLabel.setTextColor(Color.rgb(255, 115, 120))
+                    val retry = Button(this@MainActivity).apply {
+                        text = "TRY AGAIN"
+                        isAllCaps = false
+                        setTextColor(Color.WHITE)
+                        background = rounded(accentColor, 12)
+                        setOnClickListener { browser.reload() }
+                    }
+                    if (pageOverlay.childCount < 4) pageOverlay.addView(retry, LinearLayout.LayoutParams(dp(140), dp(46)).apply { topMargin = dp(14) })
+                }
+            }
             override fun onPageFinished(view: WebView?, url: String?) {
+                uiHandler.removeCallbacks(showLoadingOverlay)
+                loadingAnimator?.cancel()
+                if (!pageLoadFailed) pageOverlay.visibility = View.GONE
                 address.setText(if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty())
                 if (tabs.isNotEmpty()) {
                     tabs[activeTab].url = if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty()
@@ -242,7 +289,48 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        contentRow.addView(browser, LinearLayout.LayoutParams(0, -1, 1f))
+        val pageFrame = FrameLayout(this)
+        pageFrame.addView(browser, FrameLayout.LayoutParams(-1, -1))
+        pageOverlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setBackgroundColor(Color.rgb(17, 16, 23))
+            visibility = View.GONE
+            isClickable = true
+        }
+        val crane = TextView(this).apply {
+            text = "🏗️"
+            textSize = 58f
+            gravity = Gravity.CENTER
+            contentDescription = "Animated construction crane"
+            tag = "crane"
+        }
+        pageOverlay.addView(crane, LinearLayout.LayoutParams(-1, dp(76)))
+        val cargo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("💣", "💣", "💣").forEachIndexed { i, symbol ->
+            cargo.addView(TextView(this).apply {
+                text = symbol
+                textSize = 27f
+                gravity = Gravity.CENTER
+                tag = "cargo_$i"
+            }, LinearLayout.LayoutParams(dp(42), dp(48)))
+        }
+        pageOverlay.addView(cargo)
+        loadingLabel = TextView(this).apply {
+            text = "RUSTITE CRANE CREW IS STACKING CARGO…"
+            textSize = 11f
+            letterSpacing = 0.06f
+            gravity = Gravity.CENTER
+            setTextColor(accentColor)
+            setPadding(0, dp(14), 0, dp(6))
+        }
+        pageOverlay.addView(loadingLabel)
+        pageFrame.addView(pageOverlay, FrameLayout.LayoutParams(-1, -1))
+        contentRow.addView(pageFrame, LinearLayout.LayoutParams(0, -1, 1f))
         root.addView(contentRow, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
         setContentView(root)
 
@@ -382,6 +470,24 @@ class MainActivity : ComponentActivity() {
         tabRail.visibility = if (tabsVisible) View.VISIBLE else View.GONE
     }
 
+    private fun startCraneAnimation() {
+        if (!::pageOverlay.isInitialized) return
+        val crane = pageOverlay.getChildAt(0) ?: return
+        val cargo = pageOverlay.getChildAt(1) as? LinearLayout ?: return
+        val animations = mutableListOf<android.animation.Animator>()
+        animations.add(ObjectAnimator.ofFloat(crane, View.ROTATION, -3f, 3f, -3f).apply { duration = 900; repeatCount = ObjectAnimator.INFINITE })
+        for (i in 0 until cargo.childCount) {
+            val item = cargo.getChildAt(i)
+            animations.add(ObjectAnimator.ofFloat(item, View.TRANSLATION_Y, dp(7).toFloat(), 0f).apply {
+                duration = 520
+                startDelay = i * 240L
+                repeatCount = ObjectAnimator.INFINITE
+                repeatMode = ObjectAnimator.REVERSE
+            })
+        }
+        loadingAnimator = AnimatorSet().apply { playTogether(animations); interpolator = DecelerateInterpolator(); start() }
+    }
+
     private fun refreshTabRail() {
         if (!::tabRail.isInitialized) return
         tabRail.removeAllViews()
@@ -408,7 +514,11 @@ class MainActivity : ComponentActivity() {
                     true
                 }
             }
+            tabButton.alpha = 0f
+            tabButton.scaleX = 0.86f
+            tabButton.scaleY = 0.86f
             tabRail.addView(tabButton, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
+            tabButton.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190).setStartDelay((index.coerceAtMost(5) * 24).toLong()).start()
         }
         tabRail.addView(makeButton("+", backgroundColor, accentColor, 48).apply {
             contentDescription = "New tab"
@@ -517,6 +627,8 @@ class MainActivity : ComponentActivity() {
             try { unregisterReceiver(updateDownloadReceiver) } catch (_: Exception) { }
             updateReceiverRegistered = false
         }
+        uiHandler.removeCallbacks(showLoadingOverlay)
+        loadingAnimator?.cancel()
         if (::browser.isInitialized) {
             browser.stopLoading()
             browser.destroy()
