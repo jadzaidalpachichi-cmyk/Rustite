@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
                 pageTitle.text = safeTitle.uppercase()
                 if (tabs.isNotEmpty()) {
                     tabs[activeTab].title = safeTitle
-                    tabs[activeTab].url = browser.url ?: tabs[activeTab].url
+                    tabs[activeTab].url = browser.url?.let { if (it.startsWith(HOME_URL)) "rustite://home" else it } ?: tabs[activeTab].url
                     refreshTabRail()
                 }
             }
@@ -183,7 +183,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 address.setText(if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty())
-                if (tabs.isNotEmpty()) tabs[activeTab].url = url.orEmpty()
+                if (tabs.isNotEmpty()) tabs[activeTab].url = if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty()
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 address.setText(if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty())
