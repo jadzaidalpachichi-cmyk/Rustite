@@ -243,6 +243,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 pageLoadFailed = false
+                resetCraneOverlay()
                 pageOverlay.visibility = View.GONE
                 loadingAnimator?.cancel()
                 uiHandler.removeCallbacks(showLoadingOverlay)
@@ -468,6 +469,27 @@ class MainActivity : ComponentActivity() {
     private fun toggleTabs() {
         tabsVisible = !tabsVisible
         tabRail.visibility = if (tabsVisible) View.VISIBLE else View.GONE
+    }
+
+    private fun resetCraneOverlay() {
+        if (!::pageOverlay.isInitialized) return
+        loadingAnimator?.cancel()
+        val crane = pageOverlay.getChildAt(0) as? TextView
+        crane?.text = "🏗️"
+        crane?.rotation = 0f
+        val cargo = pageOverlay.getChildAt(1) as? LinearLayout
+        cargo?.removeAllViews()
+        listOf("💣", "💣", "💣").forEachIndexed { i, symbol ->
+            cargo?.addView(TextView(this).apply {
+                text = symbol
+                textSize = 27f
+                gravity = Gravity.CENTER
+                tag = "cargo_$i"
+            }, LinearLayout.LayoutParams(dp(42), dp(48)))
+        }
+        loadingLabel.text = "RUSTITE CRANE CREW IS STACKING CARGO…"
+        loadingLabel.setTextColor(accentColor)
+        while (pageOverlay.childCount > 3) pageOverlay.removeViewAt(pageOverlay.childCount - 1)
     }
 
     private fun startCraneAnimation() {
