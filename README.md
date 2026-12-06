@@ -1,8 +1,8 @@
 # Rustite Browser
 
-Rustite is an **Android-only web browser** built into a native Android APK. Install the app and start browsing immediately—there is no descriptor file, project file, or special HTML file to select.
+Rustite is an **Android-only web browser** built into a native Android APK. Install the app and start browsing immediately.
 
-## Current Android app
+## Android app
 
 - Opens directly to the web.
 - Includes an address/search bar, Back, Home, and Reload controls.
@@ -26,4 +26,4 @@ GitHub Actions automatically builds the Android debug APK when Android source or
 
 ## Project scope
 
-Rustite is currently a simple embedded Android browser. It does not require or load Rustite descriptors, and it is not currently a source-code compiler or multi-language app runtime.
+Rustite is currently a simple embedded Android browser.
