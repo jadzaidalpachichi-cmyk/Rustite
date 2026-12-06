@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -35,7 +36,9 @@ class MainActivity : ComponentActivity() {
     private val tabs = mutableListOf<TabState>()
     private var activeTab = 0
     private var tabsVisible = true
-    private data class TabState(var url: String = "rustite://home", var title: String = "New tab")
+    private val selectedTabs = mutableSetOf<Int>()
+    private var selectionMode = false
+    private data class TabState(var url: String = "rustite://home", var title: String = "New tab", var icon: Bitmap? = null)
 
     private val backgroundColor = Color.rgb(13, 14, 19)
     private val panelColor = Color.rgb(25, 27, 35)
@@ -176,6 +179,9 @@ class MainActivity : ComponentActivity() {
                 progress.progress = newProgress
                 progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
             }
+            override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                if (icon != null && tabs.isNotEmpty()) { tabs[activeTab].icon = icon; refreshTabRail() }
+            }
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 val safeTitle = title?.ifBlank { "New tab" } ?: "New tab"
                 pageTitle.text = safeTitle.uppercase()
@@ -247,6 +253,12 @@ class MainActivity : ComponentActivity() {
             browser.showFindDialog(null, true)
             true
         }
+        if (selectionMode) {
+            menu.menu.add("Select all tabs").setOnMenuItemClickListener { selectedTabs.clear(); selectedTabs.addAll(tabs.indices); refreshTabRail(); true }
+            menu.menu.add("Close selected (${selectedTabs.size})").setOnMenuItemClickListener { closeSelectedTabs(); true }
+            menu.menu.add("Close other tabs").setOnMenuItemClickListener { closeOtherTabs(); true }
+            menu.menu.add("Cancel selection").setOnMenuItemClickListener { selectionMode = false; selectedTabs.clear(); refreshTabRail(); true }
+        }
         menu.menu.add("Share page").setOnMenuItemClickListener {
             val share = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -277,57 +289,99 @@ class MainActivity : ComponentActivity() {
         if (!::tabRail.isInitialized) return
         tabRail.removeAllViews()
         tabs.forEachIndexed { index, tab ->
+            val selected = index in selectedTabs
             val tabButton = makeButton((index + 1).toString(),
-                if (index == activeTab) accentColor else backgroundColor, Color.WHITE, 48).apply {
-                textSize = 16f
-                contentDescription = "Tab ${index + 1}: ${tab.title}"
-                setOnClickListener { switchTab(index) }
+                when { selected -> Color.rgb(103, 48, 125); index == activeTab -> accentColor; else -> backgroundColor },
+                Color.WHITE, 48).apply {
+                textSize = 12f
+                tab.icon?.let { setCompoundDrawablesWithIntrinsicBounds(null, BitmapDrawable(resources, it), null, null) }
+                compoundDrawablePadding = dp(1)
+                contentDescription = "Tab ${index + 1}: ${tab.title}${if (selected) ", selected" else ""}"
+                setOnClickListener {
+                    if (selectionMode) {
+                        if (!selectedTabs.add(index)) selectedTabs.remove(index)
+                        if (selectedTabs.isEmpty()) selectionMode = false
+                        refreshTabRail()
+                    } else switchTab(index)
+                }
                 setOnLongClickListener {
-                    if (tabs.size > 1) closeTab(index)
+                    selectionMode = true
+                    selectedTabs.add(index)
+                    refreshTabRail()
                     true
                 }
             }
-            tabRail.addView(tabButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                bottomMargin = dp(7)
-            })
+            tabRail.addView(tabButton, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
         }
         tabRail.addView(makeButton("+", backgroundColor, accentColor, 48).apply {
             contentDescription = "New tab"
-            setOnClickListener { addTab() }
+            setOnClickListener { if (!selectionMode) addTab() }
         }, LinearLayout.LayoutParams(-1, dp(48)))
         tabRail.addView(TextView(this).apply {
-            text = "HOLD\nTO\nCLOSE"
-            textSize = 7f
-            gravity = Gravity.CENTER
-            setTextColor(mutedColor)
-            setPadding(0, dp(8), 0, 0)
+            text = if (selectionMode) "${selectedTabs.size}\nSELECTED" else "HOLD\nTO\nSELECT"
+            textSize = 7f; gravity = Gravity.CENTER; setTextColor(mutedColor); setPadding(0, dp(8), 0, 0)
         })
     }
 
     private fun addTab() {
         tabs.add(TabState())
         activeTab = tabs.lastIndex
+        selectionMode = false
+        selectedTabs.clear()
         refreshTabRail()
         loadHome()
     }
 
+    private fun normalizedTabUrl(url: String?): String =
+        if (url.isNullOrBlank() || url == "about:blank" || url.startsWith(HOME_URL)) "rustite://home" else url
+
     private fun switchTab(index: Int) {
         if (index !in tabs.indices || index == activeTab) return
-        tabs[activeTab].url = browser.url ?: tabs[activeTab].url
+        val current = normalizedTabUrl(browser.url)
+        if (current != "rustite://home" || tabs[activeTab].url == "rustite://home") tabs[activeTab].url = current
+        loadTabAt(index)
+    }
+
+    private fun loadTabAt(index: Int) {
+        if (index !in tabs.indices) return
         activeTab = index
-        refreshTabRail()
         val target = tabs[index].url
-        if (target == "rustite://home" || target.isBlank()) loadHome() else browser.loadUrl(target)
+        if (target == "rustite://home" || target.isBlank() || target == "about:blank") loadHome()
+        else browser.loadUrl(target)
+        refreshTabRail()
     }
 
     private fun closeTab(index: Int) {
         if (tabs.size <= 1 || index !in tabs.indices) return
+        if (index == activeTab) tabs[index].url = normalizedTabUrl(browser.url)
         tabs.removeAt(index)
+        selectedTabs.clear()
+        selectionMode = false
         if (index < activeTab) activeTab--
         else if (index == activeTab) activeTab = minOf(index, tabs.lastIndex)
-        refreshTabRail()
-        val target = tabs[activeTab].url
-        if (target == "rustite://home" || target.isBlank()) loadHome() else browser.loadUrl(target)
+        loadTabAt(activeTab)
+    }
+
+    private fun closeSelectedTabs() {
+        if (selectedTabs.isEmpty()) return
+        if (selectedTabs.size >= tabs.size) selectedTabs.remove(activeTab)
+        selectedTabs.sortedDescending().forEach { if (it in tabs.indices) tabs.removeAt(it) }
+        if (tabs.isEmpty()) tabs.add(TabState())
+        activeTab = activeTab.coerceIn(0, tabs.lastIndex)
+        selectedTabs.clear()
+        selectionMode = false
+        loadTabAt(activeTab)
+    }
+
+    private fun closeOtherTabs() {
+        if (tabs.isEmpty()) return
+        val keep = tabs[activeTab]
+        tabs.clear()
+        tabs.add(keep)
+        activeTab = 0
+        selectedTabs.clear()
+        selectionMode = false
+        loadTabAt(0)
     }
 
     private fun navigate(input: String) {
@@ -338,6 +392,7 @@ class MainActivity : ComponentActivity() {
         } else if (text.startsWith("http://") || text.startsWith("https://")) text else "https://$text"
         tabs[activeTab].url = candidate
         tabs[activeTab].title = candidate
+        tabs[activeTab].icon = null
         refreshTabRail()
         browser.loadUrl(candidate)
         address.clearFocus()
