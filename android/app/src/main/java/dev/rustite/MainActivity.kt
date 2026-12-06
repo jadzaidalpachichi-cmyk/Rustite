@@ -461,6 +461,11 @@ class MainActivity : ComponentActivity() {
 
     private fun closeSelectedTabs() {
         if (selectedTabs.isEmpty()) return
+        // Save the live page before rebuilding the tab list, so an unselected
+        // active tab keeps its latest URL when tabs before it are closed.
+        if (activeTab in tabs.indices) {
+            tabs[activeTab].url = normalizedTabUrl(browser.url)
+        }
         if (selectedTabs.size >= tabs.size) selectedTabs.remove(activeTab)
         val oldActive = activeTab
         val removedBeforeActive = selectedTabs.count { it < oldActive }
