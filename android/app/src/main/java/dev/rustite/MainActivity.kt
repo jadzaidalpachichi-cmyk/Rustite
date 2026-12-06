@@ -95,13 +95,25 @@ class MainActivity : Activity() {
                 appendLine()
                 appendLine("Language: $language")
                 appendLine("Entry: $entry")
-                if (packageName != null) {
-                    appendLine("Android package: $packageName")
-                }
+                if (packageName != null) appendLine("Android package: $packageName")
                 appendLine()
-                append("Descriptor parsed successfully. Runtime launch is not implemented yet; ")
-                append("Rustite must resolve a signed/installed Android app package rather than ")
-                append("compile or execute arbitrary source from this file.")
+                if (packageName == null) {
+                    append("Valid descriptor. Add a package field naming the installed Android app to launch.")
+                } else {
+                    append("Looking for the installed Android app...")
+                }
+            }
+
+            // A descriptor launches only an installed Android application package.
+            // It never compiles or executes source code supplied by the descriptor.
+            if (packageName != null) {
+                val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                if (launchIntent == null) {
+                    status.append("\\n\\nPackage not found or not launchable. Install the app first.")
+                } else {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(launchIntent)
+                }
             }
         } catch (error: Exception) {
             status.text = "Invalid Rustite descriptor\n\n${error.message ?: "Could not read the file."}"
