@@ -1,6 +1,6 @@
 # Rustite Browser for Android
 
-Rustite is an Android-only browser for phones and tablets. It opens directly into a browser with no setup wizard or document picker.
+Rustite is an Android-only browser for phones and tablets. It opens directly into the browser.
 
 ## Build
 
@@ -25,5 +25,3 @@ The debug APK output is `app/build/outputs/apk/debug/app-debug.apk`.
 
 - Display name: Rustite Browser
 - Android application ID: `dev.rustite.browser`
-
-The browser does not use a custom launch-file format.
