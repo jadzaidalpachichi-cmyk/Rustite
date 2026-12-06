@@ -17,6 +17,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
@@ -157,7 +158,7 @@ class MainActivity : ComponentActivity() {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(tabRail, ScrollView.LayoutParams(-1, -2))
+            addView(tabRail, FrameLayout.LayoutParams(-1, -2))
         }
         contentRow.addView(tabScroll, LinearLayout.LayoutParams(dp(62), -1).apply {
             rightMargin = dp(7)
