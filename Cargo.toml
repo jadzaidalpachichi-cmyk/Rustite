@@ -1,0 +1,10 @@
+[package]
+name = "rustite"
+version = "0.1.0"
+edition = "2021"
+description = "Native-first application runtime prototype"
+license = "MIT"
+
+[[bin]]
+name = "rustite"
+path = "src/main.rs"
