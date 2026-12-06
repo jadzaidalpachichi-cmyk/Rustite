@@ -18,4 +18,4 @@ Rustite Browser targets Android phones and tablets only. The app uses a native A
 
 ## Scope
 
-Rustite is currently a browser, not a file-based launcher, compiler, or general-purpose app runtime.
+Rustite is currently an Android web browser.
