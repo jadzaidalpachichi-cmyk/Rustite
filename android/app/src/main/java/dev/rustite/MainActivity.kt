@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
         })
         toolbar.addView(makeButton("⌂", accentColor, Color.WHITE, 42).apply {
             contentDescription = "Home"
-            setOnClickListener { browser.loadUrl(HOME_URL) }
+            setOnClickListener { loadHome() }
         })
         root.addView(toolbar)
 
@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
                 return uri.scheme?.lowercase() !in listOf("http", "https")
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                address.setText(url.orEmpty())
+                address.setText(if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty())
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 address.setText(url.orEmpty())
@@ -166,8 +166,8 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
 
         if (savedInstanceState != null) {
-            if (browser.restoreState(savedInstanceState) == null) browser.loadUrl(HOME_URL)
-        } else browser.loadUrl(HOME_URL)
+            if (browser.restoreState(savedInstanceState) == null) loadHome()
+        } else loadHome()
     }
 
     private fun makeButton(label: String, fill: Int, foreground: Int, size: Int): Button =
@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
     private fun showBrowserMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         menu.menu.add("Reload").setOnMenuItemClickListener { browser.reload(); true }
-        menu.menu.add("Home").setOnMenuItemClickListener { browser.loadUrl(HOME_URL); true }
+        menu.menu.add("Home").setOnMenuItemClickListener { loadHome(); true }
         menu.menu.add("Find in page").setOnMenuItemClickListener {
             browser.showFindDialog(null, true)
             true
@@ -209,6 +209,12 @@ class MainActivity : ComponentActivity() {
             true
         }
         menu.show()
+    }
+
+    private fun loadHome() {
+        browser.loadDataWithBaseURL(HOME_URL, HOME_HTML, "text/html", "UTF-8", null)
+        address.setText("rustite://home")
+        pageTitle.text = "RUSTITE HOME"
     }
 
     private fun navigate(input: String) {
@@ -240,6 +246,49 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val HOME_URL = "https://www.google.com"
+        private const val HOME_URL = "https://rustite.local/"
+        private val HOME_HTML = """
+            <!doctype html>
+            <html lang="en">
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <meta name="color-scheme" content="dark">
+              <title>Rustite Home</title>
+              <style>
+                *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#332044 0%,#17151f 38%,#0d0e13 78%);color:#f5f3fa;font-family:Arial,sans-serif}
+                .wrap{max-width:760px;margin:auto;padding:11vh 24px 48px}.brand{text-align:center;font-size:13px;letter-spacing:5px;color:#d241ff;font-weight:800}
+                h1{text-align:center;font-size:clamp(38px,9vw,64px);letter-spacing:3px;margin:12px 0 4px;font-weight:900}
+                .tag{text-align:center;color:#a7a2b4;font-size:13px;letter-spacing:2px;margin-bottom:38px}
+                .search{display:flex;background:#211e2b;border:1px solid #70418b;border-radius:17px;padding:7px;box-shadow:0 0 28px #b52bff24}
+                .search input{min-width:0;flex:1;background:transparent;border:0;outline:0;color:white;font-size:16px;padding:12px}
+                .search button{border:0;border-radius:12px;background:#c52bf0;color:white;font-weight:800;padding:0 20px;font-size:14px}
+                h2{font-size:11px;letter-spacing:3px;color:#aaa3b8;margin:38px 0 14px}
+                .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+                a.tile{display:flex;min-height:94px;flex-direction:column;justify-content:center;align-items:center;gap:10px;text-decoration:none;color:#f5f3fa;background:#1c1b25;border:1px solid #393044;border-radius:16px;font-size:13px;font-weight:700}
+                .icon{font-size:25px;color:#db62ff}.tile:active{border-color:#d241ff;background:#292033}
+                .foot{text-align:center;color:#777184;font-size:11px;letter-spacing:2px;margin-top:42px}
+                @media(min-width:600px){.wrap{padding-top:13vh}.grid{grid-template-columns:repeat(3,1fr)}}
+              </style>
+            </head>
+            <body><main class="wrap">
+              <div class="brand">◈ RUSTITE BROWSER</div>
+              <h1>LEVEL UP<br>YOUR WEB</h1>
+              <div class="tag">YOUR SPACE. YOUR INTERNET.</div>
+              <form class="search" action="https://www.google.com/search" method="get">
+                <input name="q" type="search" placeholder="Search the web..." autocomplete="off" aria-label="Search the web">
+                <button type="submit">SEARCH ↗</button>
+              </form>
+              <h2>QUICK ACCESS</h2>
+              <section class="grid">
+                <a class="tile" href="https://www.youtube.com"><span class="icon">▶</span>YouTube</a>
+                <a class="tile" href="https://www.twitch.tv"><span class="icon">◉</span>Twitch</a>
+                <a class="tile" href="https://discord.com"><span class="icon">◈</span>Discord</a>
+                <a class="tile" href="https://www.reddit.com"><span class="icon">◎</span>Reddit</a>
+                <a class="tile" href="https://github.com"><span class="icon">⌘</span>GitHub</a>
+                <a class="tile" href="https://www.wikipedia.org"><span class="icon">✦</span>Wikipedia</a>
+              </section>
+              <div class="foot">BUILT FOR THE OPEN WEB · RUSTITE</div>
+            </main></body></html>
+        """.trimIndent()
     }
 }
