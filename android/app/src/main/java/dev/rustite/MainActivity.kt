@@ -23,10 +23,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 
-/**
- * Rustite Android browser with a dark, neon-accented gaming-browser aesthetic.
- * Uses Android System WebView and opens directly into the web.
- */
+/** Rustite Android browser with a dark, neon-accented gaming-browser aesthetic. */
 class MainActivity : ComponentActivity() {
     private lateinit var browser: WebView
     private lateinit var address: EditText
@@ -52,38 +49,32 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(backgroundColor)
         }
 
-        // Brand header
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(4), dp(2), dp(12))
         }
-        val brand = TextView(this).apply {
+        header.addView(TextView(this).apply {
             text = "RUSTITE"
             textSize = 21f
             letterSpacing = 0.12f
             setTextColor(textColor)
             typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-        }
-        header.addView(brand)
-        val browserTag = TextView(this).apply {
+        })
+        header.addView(TextView(this).apply {
             text = "  /  BROWSER"
             textSize = 10f
             letterSpacing = 0.12f
             setTextColor(accentColor)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
-        header.addView(browserTag)
-        val spacer = View(this)
-        header.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
-        val menuButton = makeButton("⋮", panelColor, textColor, 42).apply {
+        })
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        header.addView(makeButton("⋮", panelColor, textColor, 42).apply {
             contentDescription = "Browser menu"
             setOnClickListener { showBrowserMenu(it) }
-        }
-        header.addView(menuButton)
+        })
         root.addView(header)
 
-        // Navigation controls and address field
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -106,9 +97,7 @@ class MainActivity : ComponentActivity() {
             setHintTextColor(mutedColor)
             setPadding(dp(14), 0, dp(10), 0)
             background = rounded(panelColor, 16)
-            isSelectAllOnFocus = false
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setOnEditorActionListener { _, actionId, event ->
                 if (actionId == EditorInfo.IME_ACTION_GO ||
                     (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
@@ -117,10 +106,9 @@ class MainActivity : ComponentActivity() {
                 } else false
             }
         }
-        val addressParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+        toolbar.addView(address, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
             setMargins(dp(7), 0, dp(7), 0)
-        }
-        toolbar.addView(address, addressParams)
+        })
         toolbar.addView(makeButton("⌂", accentColor, Color.WHITE, 42).apply {
             contentDescription = "Home"
             setOnClickListener { browser.loadUrl(HOME_URL) }
@@ -133,9 +121,7 @@ class MainActivity : ComponentActivity() {
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(panelColor)
             visibility = View.GONE
         }
-        root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)).apply {
-            topMargin = dp(9)
-        })
+        root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(9) })
 
         pageTitle = TextView(this).apply {
             text = "READY TO EXPLORE"
@@ -160,7 +146,6 @@ class MainActivity : ComponentActivity() {
                 progress.progress = newProgress
                 progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
             }
-
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 pageTitle.text = title?.uppercase()?.ifBlank { "RUSTITE BROWSER" } ?: "RUSTITE BROWSER"
             }
@@ -168,35 +153,25 @@ class MainActivity : ComponentActivity() {
         browser.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
-                return when (uri.scheme?.lowercase()) {
-                    "http", "https" -> false
-                    else -> true
-                }
+                return uri.scheme?.lowercase() !in listOf("http", "https")
             }
-
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 address.setText(url.orEmpty())
             }
-
             override fun onPageFinished(view: WebView?, url: String?) {
                 address.setText(url.orEmpty())
             }
         }
-        root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = dp(2)
-        })
+        root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
         setContentView(root)
 
         if (savedInstanceState != null) {
-            val restored = browser.restoreState(savedInstanceState)
-            if (restored == null) browser.loadUrl(HOME_URL)
-        } else {
-            browser.loadUrl(HOME_URL)
-        }
+            if (browser.restoreState(savedInstanceState) == null) browser.loadUrl(HOME_URL)
+        } else browser.loadUrl(HOME_URL)
     }
 
-    private fun makeButton(label: String, fill: Int, foreground: Int, size: Int): Button {
-        return Button(this).apply {
+    private fun makeButton(label: String, fill: Int, foreground: Int, size: Int): Button =
+        Button(this).apply {
             text = label
             textSize = if (label.length == 1) 23f else 14f
             setTextColor(foreground)
@@ -209,27 +184,18 @@ class MainActivity : ComponentActivity() {
             background = rounded(fill, 14)
             stateListAnimator = null
         }
-    }
 
-    private fun rounded(color: Int, radius: Int): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radius).toFloat()
-        }
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showBrowserMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        menu.menu.add("Reload").setOnMenuItemClickListener {
-            browser.reload()
-            true
-        }
-        menu.menu.add("Home").setOnMenuItemClickListener {
-            browser.loadUrl(HOME_URL)
-            true
-        }
+        menu.menu.add("Reload").setOnMenuItemClickListener { browser.reload(); true }
+        menu.menu.add("Home").setOnMenuItemClickListener { browser.loadUrl(HOME_URL); true }
         menu.menu.add("Find in page").setOnMenuItemClickListener {
             browser.showFindDialog(null, true)
             true
@@ -250,11 +216,7 @@ class MainActivity : ComponentActivity() {
         if (text.isEmpty()) return
         val candidate = if (text.contains(" ") || (!text.contains(".") && !text.startsWith("http"))) {
             "https://www.google.com/search?q=" + Uri.encode(text)
-        } else if (text.startsWith("http://") || text.startsWith("https://")) {
-            text
-        } else {
-            "https://$text"
-        }
+        } else if (text.startsWith("http://") || text.startsWith("https://")) text else "https://$text"
         browser.loadUrl(candidate)
         address.clearFocus()
     }
@@ -266,8 +228,7 @@ class MainActivity : ComponentActivity() {
 
     @Deprecated("Deprecated in Android API, retained for broad device compatibility")
     override fun onBackPressed() {
-        if (::browser.isInitialized && browser.canGoBack()) browser.goBack()
-        else super.onBackPressed()
+        if (::browser.isInitialized && browser.canGoBack()) browser.goBack() else super.onBackPressed()
     }
 
     override fun onDestroy() {
