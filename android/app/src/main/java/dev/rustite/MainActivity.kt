@@ -41,6 +41,8 @@ import androidx.activity.ComponentActivity
 /** Rustite Android browser with a dark, neon-accented gaming-browser aesthetic. */
 class MainActivity : ComponentActivity() {
     private lateinit var browser: WebView
+    private lateinit var browserRoot: LinearLayout
+    private val prefs by lazy { getSharedPreferences("rustite_settings", MODE_PRIVATE) }
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
     private lateinit var pageTitle: TextView
@@ -133,6 +135,8 @@ class MainActivity : ComponentActivity() {
         })
         root.addView(header)
 
+        browserRoot = root
+
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -213,7 +217,7 @@ class MainActivity : ComponentActivity() {
 
         browser = WebView(this)
         browser.setBackgroundColor(Color.WHITE)
-        browser.settings.javaScriptEnabled = true
+        browser.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
         browser.settings.domStorageEnabled = true
         browser.settings.loadsImagesAutomatically = true
         browser.settings.allowFileAccess = false
@@ -366,6 +370,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showBrowserMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
+        menu.menu.add("Settings").setOnMenuItemClickListener { showSettings(); true }
         menu.menu.add("Check for updates").setOnMenuItemClickListener { checkForUpdates(); true }
         menu.menu.add("Secure DNS · Android Private DNS").setOnMenuItemClickListener { openSecureDnsSettings(); true }
         menu.menu.add("Reload").setOnMenuItemClickListener { browser.reload(); true }
@@ -410,6 +415,96 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+
+    private fun showSettings() {
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(16))
+            setBackgroundColor(backgroundColor)
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(makeButton("‹", panelColor, textColor, 44).apply { setOnClickListener { setContentView(browserRoot) } })
+        header.addView(TextView(this).apply { text = "  SETTINGS"; textSize = 20f; setTextColor(textColor) })
+        screen.addView(header)
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(14), 0, dp(20)) }
+        scroll.addView(content)
+        screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        fun heading(text: String) {
+            content.addView(TextView(this).apply { this.text = text; textSize = 11f; setTextColor(accentColor); setPadding(0, dp(18), 0, dp(8)) })
+        }
+        fun note(text: String) {
+            content.addView(TextView(this).apply { this.text = text; textSize = 12f; setTextColor(mutedColor); setPadding(0, dp(4), 0, dp(8)) })
+        }
+        heading("SECURE DNS")
+        content.addView(makeButton("Open Android Private DNS settings  ↗", panelColor, textColor, 52).apply {
+            textSize = 14f
+            setOnClickListener { openSecureDnsSettings() }
+        }, LinearLayout.LayoutParams(-1, dp(52)))
+        note("Android manages system-wide Secure DNS (DNS-over-HTTPS/TLS). Rustite opens its protected system setting; select a provider there to enable it.")
+        heading("APPEARANCE")
+        content.addView(TextView(this).apply { text = "Website brightness"; textSize = 14f; setTextColor(textColor) })
+        val brightness = android.widget.SeekBar(this).apply {
+            max = 100
+            progress = (prefs.getFloat("brightness", 1f) * 100).toInt().coerceIn(5, 100)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                    val level = value.coerceAtLeast(5) / 100f
+                    prefs.edit().putFloat("brightness", level).apply()
+                    window.attributes = window.attributes.apply { screenBrightness = level }
+                }
+                override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
+            })
+        }
+        content.addView(brightness)
+        note("Controls Rustite's screen brightness while the app is open.")
+        heading("SEARCH ENGINE")
+        val engines = searchEngines().keys.toList()
+        val spinner = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, engines)
+            setSelection(engines.indexOf(prefs.getString("search_engine", "Google")).coerceAtLeast(0))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    prefs.edit().putString("search_engine", engines[position]).apply()
+                }
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            }
+        }
+        content.addView(spinner, LinearLayout.LayoutParams(-1, dp(48)))
+        note("Used for address-bar searches and the homepage search form.")
+        heading("BROWSER")
+        fun toggle(label: String, key: String, initial: Boolean, changed: ((Boolean) -> Unit)? = null) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = rounded(panelColor, 12); setPadding(dp(12), dp(6), dp(8), dp(6)) }
+            row.addView(TextView(this@MainActivity).apply { text = label; textSize = 14f; setTextColor(textColor) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(android.widget.Switch(this@MainActivity).apply {
+                isChecked = prefs.getBoolean(key, initial)
+                setOnCheckedChangeListener { _, value -> prefs.edit().putBoolean(key, value).apply(); changed?.invoke(value) }
+            })
+            content.addView(row, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+        }
+        toggle("JavaScript", "javascript", true) { browser.settings.javaScriptEnabled = it; browser.reload() }
+        toggle("Desktop site", "desktop", false) { browser.settings.userAgentString = if (it) android.webkit.WebSettings.getDefaultUserAgent(this).replace(" Mobile", "") else android.webkit.WebSettings.getDefaultUserAgent(this); browser.reload() }
+        toggle("Show side tabs", "tabs_visible", true) { tabsVisible = it; tabRail.visibility = if (it) View.VISIBLE else View.GONE }
+        heading("MORE")
+        content.addView(makeButton("Reset settings", Color.rgb(92, 35, 110), Color.WHITE, 50).apply {
+            setOnClickListener {
+                prefs.edit().clear().apply()
+                window.attributes = window.attributes.apply { screenBrightness = -1f }
+                Toast.makeText(this@MainActivity, "Preferences reset. Reopen Settings to see defaults.", Toast.LENGTH_LONG).show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(50)))
+        setContentView(screen)
+    }
+
+    private fun searchEngines(): Map<String, String> = linkedMapOf(
+        "Google" to "https://www.google.com/search",
+        "Bing" to "https://www.bing.com/search",
+        "DuckDuckGo" to "https://duckduckgo.com/",
+        "Brave Search" to "https://search.brave.com/search",
+        "Ecosia" to "https://www.ecosia.org/search"
+    )
 
     private fun checkForUpdates() {
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
@@ -479,7 +574,8 @@ class MainActivity : ComponentActivity() {
             tabs[activeTab].url = "rustite://home"
             tabs[activeTab].title = "Rustite Home"
         }
-        browser.loadDataWithBaseURL(HOME_URL, HOME_HTML, "text/html", "UTF-8", null)
+        val action = searchEngines()[prefs.getString("search_engine", "Google") ?: "Google"] ?: searchEngines()["Google"]!!
+        browser.loadDataWithBaseURL(HOME_URL, HOME_HTML.replace("SEARCH_ACTION_URL", action), "text/html", "UTF-8", null)
         address.setText("rustite://home")
         pageTitle.text = "RUSTITE HOME"
     }
@@ -705,7 +801,7 @@ class MainActivity : ComponentActivity() {
               <div class="brand">◈ RUSTITE BROWSER</div>
               <h1>LEVEL UP<br>YOUR WEB</h1>
               <div class="tag">YOUR SPACE. YOUR INTERNET.</div>
-              <form class="search" action="https://www.google.com/search" method="get">
+              <form class="search" action="SEARCH_ACTION_URL" method="get">
                 <input name="q" type="search" placeholder="Search the web..." autocomplete="off" aria-label="Search the web">
                 <button type="submit">SEARCH ↗</button>
               </form>
