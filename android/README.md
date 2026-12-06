@@ -1,18 +1,43 @@
-# Rustite Android (only supported device target)
+# Rustite Android
 
-Rustite targets Android phones and tablets only. The launcher uses Android's document picker and can receive a `.rustite.html` file through an Android VIEW intent.
+Rustite is an Android-only project. Its phones/tablets app currently provides a launcher and descriptor reader; it is not yet the complete app runtime.
 
-## Build
+## Build and validate
 
-Install Android Studio with Android SDK 35 and JDK 17+, then open this `android/` folder and build the `app` module.
+Requirements: Android Studio or Android SDK, JDK 17, and Gradle 8.9 compatible with Android Gradle Plugin 8.7.3.
 
-## Important runtime distinction
+From this directory, run:
 
-A descriptor may declare an app implemented in Java, C++, Rust, or Python. Android does **not** support treating arbitrary source files as desktop executables:
+```sh
+gradle :app:assembleDebug
+```
 
-- Java code must be packaged into Android bytecode and use Android-compatible APIs.
-- C++ and Rust code must be compiled for Android ABIs and packaged as JNI shared libraries.
-- Python requires a bundled Android-compatible interpreter/runtime.
-- The descriptor identifies an app/package entry; it is not a mechanism for compiling untrusted source on the tablet.
+The debug APK output is `app/build/outputs/apk/debug/app-debug.apk`.
 
-This commit establishes the Android-only shell and file-opening flow. It does not yet implement language bridges, app packaging, rendering, or a sandbox. Do not claim the full multi-language runtime is complete until those components are built and tested.
+## Current behavior
+
+- Opens the file picker and accepts a selected `.rustite.html` descriptor.
+- Can receive a descriptor through a content-URI `ACTION_VIEW` intent.
+- Parses UTF-8 key/value data, with a 64 KiB limit and basic field/path/package validation.
+- Shows descriptor details and explicitly reports that runtime launch is not implemented.
+
+## Descriptor example
+
+```ini
+name = Hello Rustite
+language = java
+entry = src/MainActivity.java
+package = dev.example.hello
+version = 1
+```
+
+Fields: `name`, `language`, `entry`, `package`, `version`. Supported language labels are Java, C++, Rust, and Python. A future package resolver must verify a signed/installed Android app package; the descriptor must never cause arbitrary source execution.
+
+## Runtime architecture required
+
+- Java sources: compile against Android APIs into DEX/APK.
+- C++: Android NDK-built shared libraries, JNI bridge.
+- Rust: Android-targeted shared libraries, JNI/FFI bridge.
+- Python: embedded Android-compatible interpreter and controlled app API.
+
+Still outstanding: app bundle format/signing, package installation/launch resolution, runtime bridges, native UI API, permissions, process isolation, and end-to-end device testing. The source tree currently does not include a tested release APK.
