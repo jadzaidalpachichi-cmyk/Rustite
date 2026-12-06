@@ -2,6 +2,13 @@ package dev.rustite
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.app.DownloadManager
+import android.os.Build
+import android.os.Environment
+import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -38,6 +45,28 @@ class MainActivity : ComponentActivity() {
     private var tabsVisible = true
     private val selectedTabs = mutableSetOf<Int>()
     private var selectionMode = false
+    private var updateReceiverRegistered = false
+    private var pendingUpdateDownloadId = -1L
+    private val updateDownloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id != pendingUpdateDownloadId) return
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val uri = manager.getUriForDownloadedFile(id)
+            if (uri == null) {
+                Toast.makeText(this@MainActivity, "Update download failed. Please try again.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val install = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try { startActivity(install) } catch (_: Exception) {
+                Toast.makeText(this@MainActivity, "Could not open the Android installer.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     private data class TabState(var url: String = "rustite://home", var title: String = "New tab", var icon: Bitmap? = null)
 
     private val backgroundColor = Color.rgb(13, 14, 19)
@@ -50,6 +79,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = backgroundColor
+        val updateFilter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(updateDownloadReceiver, updateFilter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(updateDownloadReceiver, updateFilter)
+        updateReceiverRegistered = true
         window.navigationBarColor = backgroundColor
         window.decorView.systemUiVisibility = 0
 
@@ -244,6 +277,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showBrowserMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
+        menu.menu.add("Check for updates").setOnMenuItemClickListener { checkForUpdates(); true }
         menu.menu.add("Reload").setOnMenuItemClickListener { browser.reload(); true }
         menu.menu.add("Home").setOnMenuItemClickListener { loadHome(); true }
         menu.menu.add("New tab").setOnMenuItemClickListener { addTab(); true }
@@ -268,6 +302,69 @@ class MainActivity : ComponentActivity() {
             true
         }
         menu.show()
+    }
+
+    private fun checkForUpdates() {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow Rustite to install updates, then tap Check for updates again.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        Toast.makeText(this, "Checking for Rustite updates…", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val connection = java.net.URL("https://api.github.com/repos/mohammedlway3-coder/Rustite/releases/latest")
+                    .openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 12000
+                connection.readTimeout = 12000
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "Rustite-Android")
+                val release = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                connection.disconnect()
+                val latestTag = release.optString("tag_name").removePrefix("v")
+                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+                if (compareVersions(latestTag, current) <= 0) {
+                    runOnUiThread { Toast.makeText(this, "Rustite is up to date ($current).", Toast.LENGTH_LONG).show() }
+                    return@Thread
+                }
+                val assets = release.optJSONArray("assets")
+                var apkUrl: String? = null
+                if (assets != null) for (i in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(i)
+                    if (asset.optString("name").endsWith(".apk", true)) {
+                        apkUrl = asset.optString("browser_download_url")
+                        break
+                    }
+                }
+                if (apkUrl.isNullOrBlank()) throw IllegalStateException("No APK found in the latest release")
+                runOnUiThread {
+                    Toast.makeText(this, "Rustite $latestTag found. Downloading update…", Toast.LENGTH_LONG).show()
+                    val request = DownloadManager.Request(Uri.parse(apkUrl))
+                        .setTitle("Rustite $latestTag")
+                        .setDescription("Downloading Rustite update")
+                        .setMimeType("application/vnd.android.package-archive")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "rustite-update.apk")
+                    val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    pendingUpdateDownloadId = manager.enqueue(request)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Could not check for updates: ${error.message ?: "network error"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun compareVersions(first: String, second: String): Int {
+        val a = first.split(".").map { it.toIntOrNull() ?: 0 }
+        val b = second.split(".").map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val left = a.getOrElse(i) { 0 }
+            val right = b.getOrElse(i) { 0 }
+            if (left != right) return left.compareTo(right)
+        }
+        return 0
     }
 
     private fun loadHome() {
@@ -411,6 +508,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (updateReceiverRegistered) {
+            try { unregisterReceiver(updateDownloadReceiver) } catch (_: Exception) { }
+            updateReceiverRegistered = false
+        }
         if (::browser.isInitialized) {
             browser.stopLoading()
             browser.destroy()
