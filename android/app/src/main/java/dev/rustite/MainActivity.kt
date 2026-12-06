@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
         else registerReceiver(updateDownloadReceiver, updateFilter)
         updateReceiverRegistered = true
         window.navigationBarColor = backgroundColor
+        window.attributes = window.attributes.apply { screenBrightness = prefs.getFloat("brightness", -1f) }
         window.decorView.systemUiVisibility = 0
 
         val root = LinearLayout(this).apply {
@@ -738,7 +739,8 @@ class MainActivity : ComponentActivity() {
         val text = input.trim()
         if (text.isEmpty()) return
         val candidate = if (text.contains(" ") || (!text.contains(".") && !text.startsWith("http"))) {
-            "https://www.google.com/search?q=" + Uri.encode(text)
+            val base = searchEngines()[prefs.getString("search_engine", "Google") ?: "Google"] ?: searchEngines()["Google"]!!
+            base + (if (base.contains("?")) "&" else "?") + "q=" + Uri.encode(text)
         } else if (text.startsWith("http://") || text.startsWith("https://")) text else "https://$text"
         tabs[activeTab].url = candidate
         tabs[activeTab].title = candidate
