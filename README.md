@@ -1,25 +1,50 @@
 # Rustite
 
-Rustite is an Android-only native-first app runtime concept. Its `.rustite.html` files are launch descriptors—not ordinary HTML pages. The goal is to open an app descriptor and launch an Android-packaged app whose implementation can use Java, C++, Rust, or Python through platform-compatible runtimes.
+Rustite is an **Android-only native-first app runtime**. A file ending in `.rustite.html` is a launch descriptor, not a conventional HTML website. The goal is for the Android device to open that descriptor and start its associated Rustite app.
 
-## Prototype status
-This is a starter launcher, not a complete browser engine. It currently launches a process using installed language tools. UI rendering, browser navigation, runtime APIs, sandboxing, and file association are future work.
+## Current implementation
 
-## Android target
-The supported device family is Android only (phones and tablets). The Android app shell lives in `android/`; see [Android build and runtime notes](android/README.md). The old Rust command-line launcher is a prototype, not a supported device runtime.
+- Android project under `android/` (phones and tablets).
+- Launcher screen and Android document picker.
+- Reads UTF-8 descriptors, validates known fields, rejects duplicate/unknown keys, limits descriptor size, and checks relative entry paths and Android package IDs.
+- Accepts a descriptor sent to Rustite through an Android `ACTION_VIEW` intent.
 
-Descriptor format (UTF-8 key/value, comments with #):
+**Important:** This is still the launcher/descriptor foundation. It does not yet install or launch an app package, execute source, provide a Rustite UI framework, or sandbox app code. No release APK has been built or tested in this repository yet.
+
+## Descriptor format
+
+The descriptor is a small UTF-8 key/value manifest. Lines beginning with `#` are comments.
+
 ```ini
 name = Hello Rustite
 language = python
-entry = hello.py
+entry = app/main.py
+package = dev.example.hello
+version = 1
 ```
 
-On Android, source code must be compiled and packaged for Android: Java as Android bytecode, C++/Rust as ABI-specific JNI libraries, and Python with a bundled Android-compatible runtime. The descriptor itself does not compile or run arbitrary source.
+Allowed fields: `name`, `language`, `entry`, `package`, and `version`. Supported language labels: `java`, `cpp`, `rust`, and `python`.
 
-## Tablet support
+## How language implementations fit Android
 
-Rustite is being designed tablet-first, with Android tablets as the first target: adaptive portrait/landscape layouts, touch-friendly controls, split-screen support, and keyboard/stylus access. The current launcher is desktop-only; there is **not an Android APK yet**. See [Tablet Support](docs/TABLET_SUPPORT.md) for the implementation plan.
+Android cannot directly run arbitrary desktop source files:
 
-## Vision
-Rustite aims to become a native application browser/runtime where a launcher file opens an app implemented outside the web stack. Roadmap: Android shell, graphics/UI API, language bridges, permission model/sandbox, app packaging, and Android file association.
+- **Java:** compile into Android-compatible bytecode and package it in an APK.
+- **C++:** compile for Android ABIs and expose native functionality through JNI.
+- **Rust:** compile for Android ABIs and expose native functionality through JNI/FFI.
+- **Python:** bundle an Android-compatible interpreter and app libraries.
+
+The descriptor must resolve to a packaged, installable Android app/runtime. It must not act as a command to compile or execute untrusted source files.
+
+## Build
+
+Open the `android/` directory in Android Studio with Android SDK 35 and JDK 17+. Build the `app` module. The source has not yet been verified by a successful Gradle/APK build.
+
+## Roadmap
+
+1. Complete and test descriptor/document handling.
+2. Define Rustite app package format and signing.
+3. Add a native Android app launch contract.
+4. Build Java, C++/JNI, Rust/JNI, and Python runtime adapters.
+5. Design the native UI API and permission model.
+6. Add app isolation, package verification, and lifecycle handling.
