@@ -572,22 +572,15 @@ browser = WebView(this)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             setBackgroundColor(backgroundColor)
         }
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(makeButton("‹", panelColor, textColor, 44).apply {
             contentDescription = "Back to browser"
             setOnClickListener { restoreBrowserScreen() }
         })
-        val title = TextView(this).apply {
-            text = "RUSTITE ACCOUNT"
-            textSize = 19f
-            setTextColor(textColor)
-            setPadding(dp(12), 0, 0, 0)
+        top.addView(TextView(this).apply {
+            text = "  RUSTITE ACCOUNT"; textSize = 19f; setTextColor(textColor)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
-        top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         screen.addView(top, LinearLayout.LayoutParams(-1, dp(54)))
 
         val card = LinearLayout(this).apply {
@@ -596,39 +589,123 @@ browser = WebView(this)
             background = rounded(panelColor, 18)
         }
         val status = TextView(this).apply {
-            text = "ACCOUNT SERVICES — SETUP IN PROGRESS"
-            textSize = 12f
-            setTextColor(accentColor)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = 13f; setTextColor(accentColor); typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
-        card.addView(status)
         val description = TextView(this).apply {
-            text = "A Rustite account will let you securely sync bookmarks, tabs, and browser settings between your devices. Email and Google sign-in will be added after the authentication service is connected."
-            textSize = 14f
-            setTextColor(textColor)
-            setLineSpacing(dp(5).toFloat(), 1f)
+            text = "Create a Rustite account with email, or sign in to an existing one. Email verification is required. Account sync will be added in a later step."
+            textSize = 14f; setTextColor(textColor); setLineSpacing(dp(5).toFloat(), 1f)
             setPadding(0, dp(12), 0, dp(16))
         }
+        card.addView(status)
         card.addView(description)
-        card.addView(makeButton("Email sign-in · Coming in setup step 2", backgroundColor, mutedColor, 50).apply {
-            isEnabled = false
-            alpha = 0.8f
-        }, LinearLayout.LayoutParams(-1, dp(50)))
-        card.addView(makeButton("Google sign-in · Coming in setup step 2", backgroundColor, mutedColor, 50).apply {
-            isEnabled = false
-            alpha = 0.8f
-        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        val authButtons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val register = makeButton("Create account with email", backgroundColor, textColor, 50)
+        val signIn = makeButton("Sign in with email", backgroundColor, textColor, 50)
+        val verify = makeButton("Resend verification email", backgroundColor, textColor, 50)
+        val signOut = makeButton("Sign out", backgroundColor, textColor, 50)
+        authButtons.addView(register, LinearLayout.LayoutParams(-1, dp(50)))
+        authButtons.addView(signIn, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        authButtons.addView(verify, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        authButtons.addView(signOut, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        card.addView(authButtons)
         screen.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
 
-        val safety = TextView(this).apply {
-            text = "Your browser remains usable without an account. No password or account data is being collected by this screen. Website password saving will be implemented separately with secure local storage."
-            textSize = 12f
-            setTextColor(mutedColor)
-            setLineSpacing(dp(4).toFloat(), 1f)
+        fun authOrExplain(): com.google.firebase.auth.FirebaseAuth? = try {
+            com.google.firebase.auth.FirebaseAuth.getInstance()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Firebase is not configured yet. Add your Rustite Firebase app config to enable accounts.", Toast.LENGTH_LONG).show()
+            null
+        }
+        fun refresh() {
+            val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+            status.text = when {
+                user == null -> "SIGNED OUT"
+                user.isEmailVerified -> "SIGNED IN · ${user.email ?: "EMAIL ACCOUNT"}"
+                else -> "SIGNED IN · EMAIL NOT VERIFIED"
+            }
+            register.isEnabled = user == null
+            signIn.isEnabled = user == null
+            verify.isEnabled = user != null && !user.isEmailVerified
+            signOut.isEnabled = user != null
+            register.alpha = if (register.isEnabled) 1f else 0.45f
+            signIn.alpha = if (signIn.isEnabled) 1f else 0.45f
+            verify.alpha = if (verify.isEnabled) 1f else 0.45f
+            signOut.alpha = if (signOut.isEnabled) 1f else 0.45f
+        }
+        fun credentialsDialog(create: Boolean) {
+            val auth = authOrExplain() ?: return
+            val fields = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(8), dp(20), 0)
+            }
+            val email = EditText(this).apply {
+                hint = "Email address"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            }
+            val password = EditText(this).apply {
+                hint = "Password (at least 6 characters)"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            fields.addView(email)
+            fields.addView(password)
+            val dialog = android.app.AlertDialog.Builder(this)
+                .setTitle(if (create) "Create Rustite account" else "Sign in to Rustite")
+                .setView(fields)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(if (create) "Create" else "Sign in", null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val mail = email.text.toString().trim()
+                    val pass = password.text.toString()
+                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches() || pass.length < 6) {
+                        Toast.makeText(this, "Enter a valid email and a password of at least 6 characters.", Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
+                    val task = if (create) auth.createUserWithEmailAndPassword(mail, pass)
+                               else auth.signInWithEmailAndPassword(mail, pass)
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                    task.addOnCompleteListener { result ->
+                        dialog.dismiss()
+                        if (result.isSuccessful) {
+                            val user = auth.currentUser
+                            if (create && user != null) {
+                                user.sendEmailVerification().addOnCompleteListener { sent ->
+                                    Toast.makeText(this, if (sent.isSuccessful) "Account created. Check your email to verify it." else "Account created; sign in and request verification again.", Toast.LENGTH_LONG).show()
+                                    refresh()
+                                }
+                            } else {
+                                Toast.makeText(this, if (user?.isEmailVerified == true) "Signed in successfully." else "Signed in. Please verify your email.", Toast.LENGTH_LONG).show()
+                                refresh()
+                            }
+                        } else {
+                            Toast.makeText(this, result.exception?.localizedMessage ?: "Authentication failed.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            dialog.show()
+        }
+        register.setOnClickListener { credentialsDialog(true) }
+        signIn.setOnClickListener { credentialsDialog(false) }
+        verify.setOnClickListener {
+            val auth = authOrExplain() ?: return@setOnClickListener
+            auth.currentUser?.sendEmailVerification()?.addOnCompleteListener { task ->
+                Toast.makeText(this, if (task.isSuccessful) "Verification email sent." else task.exception?.localizedMessage ?: "Could not send verification email.", Toast.LENGTH_LONG).show()
+            }
+        }
+        signOut.setOnClickListener {
+            authOrExplain()?.signOut()
+            refresh()
+            Toast.makeText(this, "Signed out of Rustite.", Toast.LENGTH_SHORT).show()
+        }
+        val note = TextView(this).apply {
+            text = "Sign-in is optional. Rustite does not sync website passwords in this step. Keep your password private and use a unique one."
+            textSize = 12f; setTextColor(mutedColor); setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(dp(4), dp(16), dp(4), 0)
         }
-        screen.addView(safety)
+        screen.addView(note)
         setContentView(screen)
+        refresh()
     }
 
     private fun restoreBrowserScreen() {
