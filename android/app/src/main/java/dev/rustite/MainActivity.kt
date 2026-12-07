@@ -297,8 +297,7 @@ browser = WebView(this)
             textSize = 58f
             gravity = Gravity.CENTER
             contentDescription = "Animated construction crane"
-            tag = "crane"
-        }
+            tag = "crane"        }
         pageOverlay.addView(crane, LinearLayout.LayoutParams(-1, dp(76)))
         val cargo = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -597,8 +596,7 @@ browser = WebView(this)
         val status = TextView(this).apply {
             textSize = 13f; setTextColor(accentColor); typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
-        val description = TextView(this).apply {
-            text = "Create a Rustite account with email, or sign in to an existing one. Email verification is required. Account sync will be added in a later step."
+        val description = TextView(this).apply {            text = "Create a Rustite account with email, or sign in to an existing one. Email verification is required. Account sync will be added in a later step."
             textSize = 14f; setTextColor(textColor); setLineSpacing(dp(5).toFloat(), 1f)
             setPadding(0, dp(12), 0, dp(16))
         }
@@ -715,19 +713,7 @@ browser = WebView(this)
             }
         }
         googleLink.setOnClickListener {
-            val auth = authOrExplain() ?: return@setOnClickListener
-            val user = auth.currentUser
-            if (user == null) {
-                Toast.makeText(this, "Sign in to Rustite first, then link Google.", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            val provider = com.google.firebase.auth.OAuthProvider.newBuilder("google.com").build()
-            auth.startActivityForLinkWithProvider(this, provider).addOnSuccessListener {
-                Toast.makeText(this, "Google account linked.", Toast.LENGTH_LONG).show()
-                refresh()
-            }.addOnFailureListener { error ->
-                Toast.makeText(this, error.localizedMessage ?: "Google linking failed. Check that Google is enabled in Firebase Authentication.", Toast.LENGTH_LONG).show()
-            }
+            Toast.makeText(this, "Google account linking is temporarily unavailable while we update the sign-in flow. Email sign-in and cloud sync are still available.", Toast.LENGTH_LONG).show()
         }
         syncNow.setOnClickListener { showCloudSyncChoices() }
         signOut.setOnClickListener {
@@ -897,8 +883,7 @@ browser = WebView(this)
         heading("APPEARANCE")
         content.addView(TextView(this).apply { text = "Website brightness"; textSize = 14f; setTextColor(textColor) })
         val brightness = android.widget.SeekBar(this).apply {
-            max = 100
-            progress = (prefs.getFloat("brightness", 1f) * 100).toInt().coerceIn(5, 100)
+            max = 100            progress = (prefs.getFloat("brightness", 1f) * 100).toInt().coerceIn(5, 100)
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
                     val level = value.coerceAtLeast(5) / 100f
@@ -1197,8 +1182,7 @@ browser = WebView(this)
         activeTab = 0
         selectedTabs.clear()
         selectionMode = false
-        dismissTabActionPopup()
-        loadTabAt(0)
+        dismissTabActionPopup()        loadTabAt(0)
         saveBrowserSession()
     }
 
