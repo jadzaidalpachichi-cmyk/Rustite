@@ -398,6 +398,7 @@ browser = WebView(this)
             text = "RUSTITE  /  MENU"; textSize = 11f; letterSpacing = 0.14f
             setTextColor(accentColor); setPadding(dp(4), dp(6), 0, dp(12))
         })
+        lateinit var menuDialog: android.app.Dialog
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         entries.forEachIndexed { index, item ->
             val row = LinearLayout(this).apply {
@@ -407,23 +408,23 @@ browser = WebView(this)
             }
             row.addView(TextView(this).apply { text = item.first; textSize = 14f; setTextColor(textColor); gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(0, dp(48), 1f))
             row.addView(TextView(this).apply { text = "›"; textSize = 24f; setTextColor(accentColor); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(24), dp(48)))
-            row.setOnClickListener { dialog.dismiss(); item.second.invoke() }
+            row.setOnClickListener { menuDialog.dismiss(); item.second.invoke() }
             list.addView(row, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(6) })
         }
         val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(list) }
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val dialog = android.app.Dialog(this)
-        dialog.setContentView(panel)
-        dialog.window?.apply {
+        menuDialog = android.app.Dialog(this)
+        menuDialog.setContentView(panel)
+        menuDialog.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             setLayout(-1, minOf(resources.displayMetrics.heightPixels * 82 / 100, dp(650)))
             setGravity(Gravity.BOTTOM)
             addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes = attributes.apply { dimAmount = 0.72f }
         }
-        dialog.show()
-        dialog.window?.setLayout(-1, minOf(resources.displayMetrics.heightPixels * 82 / 100, dp(650)))
-        dialog.window?.setGravity(Gravity.BOTTOM)
+        menuDialog.show()
+        menuDialog.window?.setLayout(-1, minOf(resources.displayMetrics.heightPixels * 82 / 100, dp(650)))
+        menuDialog.window?.setGravity(Gravity.BOTTOM)
     }
 
     private fun openSecureDnsSettings() {
@@ -515,7 +516,7 @@ browser = WebView(this)
         toggle("Desktop site", "desktop", false) { browser.settings.userAgentString = if (it) android.webkit.WebSettings.getDefaultUserAgent(this).replace(" Mobile", "") else android.webkit.WebSettings.getDefaultUserAgent(this); browser.reload() }
         toggle("Show side tabs", "tabs_visible", true) { tabsVisible = it; tabRail.visibility = if (it) View.VISIBLE else View.GONE }
         heading("MORE")
-        content.addView(makeButton("Reset settings", Color.rgb(92, 35, 110), Color.WHITE, 50).apply {
+        content.addView(makeButton("Reset settings", Color.rgb(115, 20, 30), Color.WHITE, 50).apply {
             setOnClickListener {
                 prefs.edit().clear().apply()
                 window.attributes = window.attributes.apply { screenBrightness = -1f }
@@ -665,7 +666,7 @@ browser = WebView(this)
         tabs.forEachIndexed { index, tab ->
             val selected = index in selectedTabs
             val tabButton = makeButton((index + 1).toString(),
-                when { selected -> Color.rgb(103, 48, 125); index == activeTab -> accentColor; else -> backgroundColor },
+                when { selected -> Color.rgb(125, 28, 40); index == activeTab -> accentColor; else -> backgroundColor },
                 Color.WHITE, 48).apply {
                 textSize = 12f
                 tab.icon?.let { setCompoundDrawablesWithIntrinsicBounds(null, BitmapDrawable(resources, it), null, null) }
