@@ -44,6 +44,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var browserRoot: LinearLayout
     private val prefs by lazy { getSharedPreferences("rustite_settings", MODE_PRIVATE) }
     private lateinit var address: EditText
+    private lateinit var bottomToolbar: LinearLayout
+    private lateinit var tabScroll: ScrollView
+    private lateinit var fullscreenButton: Button
+    private var fullscreen = false
     private lateinit var progress: ProgressBar
     private lateinit var pageTitle: TextView
     private lateinit var tabRail: LinearLayout
@@ -106,35 +110,7 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(backgroundColor)
         }
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(4), dp(2), dp(12))
-        }
-        header.addView(TextView(this).apply {
-            text = "RUSTITE"
-            textSize = 21f
-            letterSpacing = 0.12f
-            setTextColor(textColor)
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-        })
-        header.addView(TextView(this).apply {
-            text = "  /  BROWSER"
-            textSize = 10f
-            letterSpacing = 0.12f
-            setTextColor(accentColor)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        })
-        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        header.addView(makeButton("▥", panelColor, accentColor, 42).apply {
-            contentDescription = "Show or hide side tabs"
-            setOnClickListener { toggleTabs() }
-        })
-        header.addView(makeButton("⋮", panelColor, textColor, 42).apply {
-            contentDescription = "Browser menu"
-            setOnClickListener { showBrowserMenu(it) }
-        })
-        root.addView(header)
+        browserRoot = root
 
         browserRoot = root
 
@@ -206,7 +182,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(4), dp(6), dp(4), dp(6))
             background = rounded(panelColor, 14)
         }
-        val tabScroll = ScrollView(this).apply {
+        tabScroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -581,7 +557,7 @@ class MainActivity : ComponentActivity() {
         pageTitle.text = "RUSTITE HOME"
     }
 
-    private fun toggleTabs() {
+    private fun setFullscreen(enabled: Boolean) {\n        fullscreen = enabled\n        bottomToolbar.visibility = if (enabled) View.GONE else View.VISIBLE\n        tabScroll.visibility = if (enabled) View.GONE else if (tabsVisible) View.VISIBLE else View.GONE\n        progress.visibility = if (enabled) View.GONE else progress.visibility\n        pageTitle.visibility = if (enabled) View.GONE else View.VISIBLE\n        fullscreenButtonOverlay.visibility = if (enabled) View.VISIBLE else View.GONE\n    }\n\n    private fun toggleTabs() {
         tabsVisible = !tabsVisible
         tabRail.visibility = if (tabsVisible) View.VISIBLE else View.GONE
     }
