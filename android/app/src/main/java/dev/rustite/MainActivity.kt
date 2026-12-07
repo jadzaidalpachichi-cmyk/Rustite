@@ -487,6 +487,7 @@ browser = WebView(this)
     private fun showBrowserMenu(anchor: View) {
         val entries = mutableListOf<Pair<String, () -> Unit>>()
         entries.add("Settings" to { showSettings() })
+        entries.add("Rustite account" to { showAccountScreen() })
         entries.add("Check for updates" to { checkForUpdates() })
         entries.add("Secure DNS · Android Private DNS" to { openSecureDnsSettings() })
         entries.add("Reload page" to { browser.reload() })
@@ -564,6 +565,75 @@ browser = WebView(this)
         }
     }
 
+
+    private fun showAccountScreen() {
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setBackgroundColor(backgroundColor)
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(makeButton("‹", panelColor, textColor, 44).apply {
+            contentDescription = "Back to browser"
+            setOnClickListener { restoreBrowserScreen() }
+        })
+        val title = TextView(this).apply {
+            text = "RUSTITE ACCOUNT"
+            textSize = 19f
+            setTextColor(textColor)
+            setPadding(dp(12), 0, 0, 0)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        screen.addView(top, LinearLayout.LayoutParams(-1, dp(54)))
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            background = rounded(panelColor, 18)
+        }
+        val status = TextView(this).apply {
+            text = "ACCOUNT SERVICES — SETUP IN PROGRESS"
+            textSize = 12f
+            setTextColor(accentColor)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        card.addView(status)
+        val description = TextView(this).apply {
+            text = "A Rustite account will let you securely sync bookmarks, tabs, and browser settings between your devices. Email and Google sign-in will be added after the authentication service is connected."
+            textSize = 14f
+            setTextColor(textColor)
+            setLineSpacing(dp(5).toFloat(), 1f)
+            setPadding(0, dp(12), 0, dp(16))
+        }
+        card.addView(description)
+        card.addView(makeButton("Email sign-in · Coming in setup step 2", backgroundColor, mutedColor, 50).apply {
+            isEnabled = false
+            alpha = 0.8f
+        }, LinearLayout.LayoutParams(-1, dp(50)))
+        card.addView(makeButton("Google sign-in · Coming in setup step 2", backgroundColor, mutedColor, 50).apply {
+            isEnabled = false
+            alpha = 0.8f
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        screen.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+
+        val safety = TextView(this).apply {
+            text = "Your browser remains usable without an account. No password or account data is being collected by this screen. Website password saving will be implemented separately with secure local storage."
+            textSize = 12f
+            setTextColor(mutedColor)
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(dp(4), dp(16), dp(4), 0)
+        }
+        screen.addView(safety)
+        setContentView(screen)
+    }
+
+    private fun restoreBrowserScreen() {
+        setContentView(browserRoot)
+    }
 
     private fun showSettings() {
         val screen = LinearLayout(this).apply {
