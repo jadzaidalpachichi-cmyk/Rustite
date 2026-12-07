@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "340348732296",
+    "project_id": "rustite-8bfd9",
+    "storage_bucket": "rustite-8bfd9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:340348732296:android:50b42fa2da8732fe2df03d",
+        "android_client_info": {
+          "package_name": "dev.rustite.browser"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAWKltkNA15FzpBioVTdlG_AyqCYNFi3vY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
