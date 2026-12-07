@@ -802,17 +802,17 @@ browser = WebView(this)
     private fun cloudDocument() = com.google.firebase.firestore.FirebaseFirestore.getInstance()
         .collection("rustiteUsers").document(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser!!.uid)
 
-    private fun uploadCloudData() {
+    private fun uploadCloudData(showMessage: Boolean = true) {
         try {
             cloudDocument().set(cloudPayload()).addOnSuccessListener {
                 prefs.edit().putBoolean("cloud_sync_enabled", true).apply()
                 cloudSyncEnabled = true
-                Toast.makeText(this, "Rustite data uploaded. Sync is enabled on this device.", Toast.LENGTH_LONG).show()
+                if (showMessage) Toast.makeText(this, "Rustite data uploaded. Sync is enabled on this device.", Toast.LENGTH_LONG).show()
             }.addOnFailureListener { error ->
-                Toast.makeText(this, "Cloud upload failed: ${error.localizedMessage ?: "check Firestore setup"}", Toast.LENGTH_LONG).show()
+                if (showMessage) Toast.makeText(this, "Cloud upload failed: ${error.localizedMessage ?: "check Firestore setup"}", Toast.LENGTH_LONG).show()
             }
         } catch (error: Exception) {
-            Toast.makeText(this, "Cloud sync unavailable: ${error.localizedMessage ?: "Firebase setup needed"}", Toast.LENGTH_LONG).show()
+            if (showMessage) Toast.makeText(this, "Cloud sync unavailable: ${error.localizedMessage ?: "Firebase setup needed"}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -854,7 +854,7 @@ browser = WebView(this)
     }
 
     private val cloudSyncHandler = Handler(Looper.getMainLooper())
-    private val cloudSyncRunnable = Runnable { uploadCloudData() }
+    private val cloudSyncRunnable = Runnable { uploadCloudData(showMessage = false) }
     private fun scheduleCloudSync() {
         if (!cloudSyncEnabled) return
         val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
