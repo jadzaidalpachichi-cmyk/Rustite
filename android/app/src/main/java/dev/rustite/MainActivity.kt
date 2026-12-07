@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private var tabsVisible = true
     private val selectedTabs = mutableSetOf<Int>()
     private var selectionMode = false
+    private var tabActionPopup: android.widget.PopupWindow? = null
     private var updateReceiverRegistered = false
     private var pendingUpdateDownloadId = -1L
     private val updateDownloadReceiver = object : BroadcastReceiver() {
@@ -340,6 +341,83 @@ browser = WebView(this)
         } else loadTabAt(activeTab)
     }
 
+    private fun showTabActionPopup() {
+        if (tabs.isEmpty() || selectedTabs.isEmpty()) return
+        tabActionPopup?.dismiss()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(12, 12, 15))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(145, 25, 42))
+            }
+        }
+        card.addView(TextView(this).apply {
+            text = "TAB ACTIONS  ·  " + selectedTabs.size + " SELECTED"
+            textSize = 10f
+            setTextColor(accentColor)
+            setPadding(dp(6), dp(2), dp(6), dp(8))
+        })
+        fun action(label: String, callback: () -> Unit) {
+            card.addView(makeButton(label, panelColor, textColor, 42).apply {
+                textSize = 12f
+                setOnClickListener {
+                    dismissTabActionPopup()
+                    callback()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(6) })
+        }
+        action("Select all tabs") {
+            selectedTabs.clear()
+            selectedTabs.addAll(tabs.indices)
+            refreshTabRail()
+            showTabActionPopup()
+        }
+        action("Close selected") { closeSelectedTabs() }
+        action("Close other tabs") { closeOtherTabs() }
+        action("Cancel selection") {
+            selectionMode = false
+            selectedTabs.clear()
+            refreshTabRail()
+        }
+        val popup = android.widget.PopupWindow(card, dp(220), -2, false).apply {
+            isOutsideTouchable = false
+            isTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            elevation = dp(14).toFloat()
+        }
+        var startX = 0
+        var startY = 0
+        var popupX = dp(18)
+        var popupY = dp(150)
+        card.setOnTouchListener { _, event ->
+            when (event.action) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX.toInt()
+                    startY = event.rawY.toInt()
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    popupX = (popupX + event.rawX.toInt() - startX).coerceAtLeast(0)
+                    popupY = (popupY + event.rawY.toInt() - startY).coerceAtLeast(dp(24))
+                    startX = event.rawX.toInt()
+                    startY = event.rawY.toInt()
+                    if (popup.isShowing) popup.update(popupX, popupY, -1, -1)
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.showAtLocation(window.decorView, Gravity.TOP or Gravity.START, popupX, popupY)
+        tabActionPopup = popup
+    }
+
+    private fun dismissTabActionPopup() {
+        tabActionPopup?.dismiss()
+        tabActionPopup = null
+    }
+
     private fun saveBrowserSession() {
         if (tabs.isEmpty()) return
         if (::browser.isInitialized && activeTab in tabs.indices) {
@@ -418,10 +496,10 @@ browser = WebView(this)
         entries.add((if (tabsVisible) "Hide side tabs" else "Show side tabs") to { toggleTabs() })
         entries.add("Find in page" to { browser.showFindDialog(null, true) })
         if (selectionMode) {
-            entries.add("Select all tabs" to { selectedTabs.clear(); selectedTabs.addAll(tabs.indices); refreshTabRail() })
+            entries.add("Select all tabs" to { selectedTabs.clear(); selectedTabs.addAll(tabs.indices); refreshTabRail(); showTabActionPopup() })
             entries.add("Close selected (" + selectedTabs.size + ")" to { closeSelectedTabs() })
             entries.add("Close other tabs" to { closeOtherTabs() })
-            entries.add("Cancel selection" to { selectionMode = false; selectedTabs.clear(); refreshTabRail() })
+            entries.add("Cancel selection" to { selectionMode = false; selectedTabs.clear(); dismissTabActionPopup(); refreshTabRail() })
         }
         entries.add("Share page" to {
             val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, browser.url ?: HOME_URL) }
@@ -717,7 +795,10 @@ browser = WebView(this)
                 setOnClickListener {
                     if (selectionMode) {
                         if (!selectedTabs.add(index)) selectedTabs.remove(index)
-                        if (selectedTabs.isEmpty()) selectionMode = false
+                        if (selectedTabs.isEmpty()) {
+                            selectionMode = false
+                            dismissTabActionPopup()
+                        } else showTabActionPopup()
                         refreshTabRail()
                     } else switchTab(index)
                 }
@@ -725,6 +806,7 @@ browser = WebView(this)
                     selectionMode = true
                     selectedTabs.add(index)
                     refreshTabRail()
+                    showTabActionPopup()
                     true
                 }
             }
@@ -777,6 +859,7 @@ browser = WebView(this)
         tabs.removeAt(index)
         selectedTabs.clear()
         selectionMode = false
+        dismissTabActionPopup()
         if (index < activeTab) activeTab--
         else if (index == activeTab) activeTab = minOf(index, tabs.lastIndex)
         loadTabAt(activeTab)
@@ -798,6 +881,7 @@ browser = WebView(this)
         activeTab = (oldActive - removedBeforeActive).coerceIn(0, tabs.lastIndex)
         selectedTabs.clear()
         selectionMode = false
+        dismissTabActionPopup()
         loadTabAt(activeTab)
         saveBrowserSession()
     }
@@ -810,6 +894,7 @@ browser = WebView(this)
         activeTab = 0
         selectedTabs.clear()
         selectionMode = false
+        dismissTabActionPopup()
         loadTabAt(0)
         saveBrowserSession()
     }
