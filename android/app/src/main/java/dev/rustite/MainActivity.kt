@@ -47,10 +47,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var bottomToolbar: LinearLayout
     private lateinit var tabScroll: ScrollView
     private lateinit var fullscreenButtonOverlay: Button
-    private lateinit var bottomToolbar: LinearLayout
-    private lateinit var tabScroll: ScrollView
-    private lateinit var fullscreenButton: Button
-    private var fullscreen = false
     private lateinit var progress: ProgressBar
     private lateinit var pageTitle: TextView
     private lateinit var tabRail: LinearLayout
@@ -570,7 +566,7 @@ browser = WebView(this)
         pageTitle.text = "RUSTITE HOME"
     }
 
-    private fun setFullscreen(enabled: Boolean) {\n        fullscreen = enabled\n        bottomToolbar.visibility = if (enabled) View.GONE else View.VISIBLE\n        tabScroll.visibility = if (enabled) View.GONE else if (tabsVisible) View.VISIBLE else View.GONE\n        progress.visibility = if (enabled) View.GONE else progress.visibility\n        pageTitle.visibility = if (enabled) View.GONE else View.VISIBLE\n        fullscreenButtonOverlay.visibility = if (enabled) View.VISIBLE else View.GONE\n    }\n\n    private fun setFullscreen(enabled: Boolean) {
+    private fun setFullscreen(enabled: Boolean) {
         bottomToolbar.visibility = if (enabled) View.GONE else View.VISIBLE
         tabScroll.visibility = if (enabled) View.GONE else if (tabsVisible) View.VISIBLE else View.GONE
         progress.visibility = if (enabled) View.GONE else View.VISIBLE
