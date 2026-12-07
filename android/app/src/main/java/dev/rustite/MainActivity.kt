@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var address: EditText
     private lateinit var bottomToolbar: LinearLayout
     private lateinit var tabScroll: ScrollView
+    private lateinit var fullscreenButtonOverlay: Button
+    private lateinit var bottomToolbar: LinearLayout
+    private lateinit var tabScroll: ScrollView
     private lateinit var fullscreenButton: Button
     private var fullscreen = false
     private lateinit var progress: ProgressBar
@@ -112,8 +115,6 @@ class MainActivity : ComponentActivity() {
 
         browserRoot = root
 
-        browserRoot = root
-
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -152,7 +153,15 @@ class MainActivity : ComponentActivity() {
             contentDescription = "Home"
             setOnClickListener { loadHome() }
         })
-        root.addView(toolbar)
+        toolbar.addView(makeButton("⋮", panelColor, textColor, 42).apply {
+            contentDescription = "Browser menu"
+            setOnClickListener { showBrowserMenu(it) }
+        })
+        toolbar.addView(makeButton("⛶", panelColor, accentColor, 42).apply {
+            contentDescription = "Fullscreen"
+            setOnClickListener { setFullscreen(true) }
+        })
+        bottomToolbar = toolbar
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -188,11 +197,7 @@ class MainActivity : ComponentActivity() {
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(tabRail, FrameLayout.LayoutParams(-1, -2))
         }
-        contentRow.addView(tabScroll, LinearLayout.LayoutParams(dp(62), -1).apply {
-            rightMargin = dp(7)
-        })
-
-        browser = WebView(this)
+browser = WebView(this)
         browser.setBackgroundColor(Color.WHITE)
         browser.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
         browser.settings.domStorageEnabled = true
@@ -312,8 +317,16 @@ class MainActivity : ComponentActivity() {
         }
         pageOverlay.addView(loadingLabel)
         pageFrame.addView(pageOverlay, FrameLayout.LayoutParams(-1, -1))
+        fullscreenButtonOverlay = makeButton("⛶", panelColor, accentColor, 48).apply {
+            contentDescription = "Restore browser controls"
+            visibility = View.GONE
+            setOnClickListener { setFullscreen(false) }
+        }
+        pageFrame.addView(fullscreenButtonOverlay, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END).apply { topMargin = dp(12); marginEnd = dp(12) })
         contentRow.addView(pageFrame, LinearLayout.LayoutParams(0, -1, 1f))
+        contentRow.addView(tabScroll, LinearLayout.LayoutParams(dp(62), -1).apply { leftMargin = dp(7) })
         root.addView(contentRow, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
+        root.addView(bottomToolbar, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(7) })
         setContentView(root)
 
         tabs.add(TabState())
@@ -557,7 +570,15 @@ class MainActivity : ComponentActivity() {
         pageTitle.text = "RUSTITE HOME"
     }
 
-    private fun setFullscreen(enabled: Boolean) {\n        fullscreen = enabled\n        bottomToolbar.visibility = if (enabled) View.GONE else View.VISIBLE\n        tabScroll.visibility = if (enabled) View.GONE else if (tabsVisible) View.VISIBLE else View.GONE\n        progress.visibility = if (enabled) View.GONE else progress.visibility\n        pageTitle.visibility = if (enabled) View.GONE else View.VISIBLE\n        fullscreenButtonOverlay.visibility = if (enabled) View.VISIBLE else View.GONE\n    }\n\n    private fun toggleTabs() {
+    private fun setFullscreen(enabled: Boolean) {\n        fullscreen = enabled\n        bottomToolbar.visibility = if (enabled) View.GONE else View.VISIBLE\n        tabScroll.visibility = if (enabled) View.GONE else if (tabsVisible) View.VISIBLE else View.GONE\n        progress.visibility = if (enabled) View.GONE else progress.visibility\n        pageTitle.visibility = if (enabled) View.GONE else View.VISIBLE\n        fullscreenButtonOverlay.visibility = if (enabled) View.VISIBLE else View.GONE\n    }\n\n    private fun setFullscreen(enabled: Boolean) {
+        bottomToolbar.visibility = if (enabled) View.GONE else View.VISIBLE
+        tabScroll.visibility = if (enabled) View.GONE else if (tabsVisible) View.VISIBLE else View.GONE
+        progress.visibility = if (enabled) View.GONE else View.VISIBLE
+        pageTitle.visibility = if (enabled) View.GONE else View.VISIBLE
+        fullscreenButtonOverlay.visibility = if (enabled) View.VISIBLE else View.GONE
+    }
+
+    private fun toggleTabs() {
         tabsVisible = !tabsVisible
         tabRail.visibility = if (tabsVisible) View.VISIBLE else View.GONE
     }
