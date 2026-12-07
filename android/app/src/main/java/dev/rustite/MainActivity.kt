@@ -86,11 +86,11 @@ class MainActivity : ComponentActivity() {
     }
     private data class TabState(var url: String = "rustite://home", var title: String = "New tab", var icon: Bitmap? = null)
 
-    private val backgroundColor = Color.rgb(13, 14, 19)
-    private val panelColor = Color.rgb(25, 27, 35)
-    private val accentColor = Color.rgb(210, 65, 255)
+    private val backgroundColor = Color.rgb(7, 7, 9)
+    private val panelColor = Color.rgb(20, 20, 24)
+    private val accentColor = Color.rgb(235, 35, 55)
     private val textColor = Color.rgb(245, 243, 250)
-    private val mutedColor = Color.rgb(157, 158, 174)
+    private val mutedColor = Color.rgb(150, 145, 150)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
             setTextColor(textColor)
             setHintTextColor(mutedColor)
             setPadding(dp(14), 0, dp(10), 0)
-            background = rounded(panelColor, 16)
+            background = rounded(Color.rgb(17, 17, 20), 16)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setOnEditorActionListener { _, actionId, event ->
                 if (actionId == EditorInfo.IME_ACTION_GO ||
@@ -348,6 +348,13 @@ browser = WebView(this)
             setPadding(0, 0, 0, 0)
             background = rounded(fill, 14)
             stateListAnimator = null
+            setOnTouchListener { view, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.94f).scaleY(0.94f).setDuration(85).start()
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(150).setInterpolator(android.view.animation.OvershootInterpolator(1.25f)).start()
+                }
+                false
+            }
         }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
@@ -358,39 +365,65 @@ browser = WebView(this)
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showBrowserMenu(anchor: View) {
-        val menu = PopupMenu(this, anchor)
-        menu.menu.add("Settings").setOnMenuItemClickListener { showSettings(); true }
-        menu.menu.add("Check for updates").setOnMenuItemClickListener { checkForUpdates(); true }
-        menu.menu.add("Secure DNS · Android Private DNS").setOnMenuItemClickListener { openSecureDnsSettings(); true }
-        menu.menu.add("Reload").setOnMenuItemClickListener { browser.reload(); true }
-        menu.menu.add("Clear cached files").setOnMenuItemClickListener {
-            browser.clearCache(true)
-            Toast.makeText(this, "Temporary web cache cleared.", Toast.LENGTH_SHORT).show()
-            true
-        }
-        menu.menu.add("Home").setOnMenuItemClickListener { loadHome(); true }
-        menu.menu.add("New tab").setOnMenuItemClickListener { addTab(); true }
-        menu.menu.add(if (tabsVisible) "Hide side tabs" else "Show side tabs")
-            .setOnMenuItemClickListener { toggleTabs(); true }
-        menu.menu.add("Find in page").setOnMenuItemClickListener {
-            browser.showFindDialog(null, true)
-            true
-        }
+        val entries = mutableListOf<Pair<String, () -> Unit>>()
+        entries.add("Settings" to { showSettings() })
+        entries.add("Check for updates" to { checkForUpdates() })
+        entries.add("Secure DNS · Android Private DNS" to { openSecureDnsSettings() })
+        entries.add("Reload page" to { browser.reload() })
+        entries.add("Clear cached files" to { browser.clearCache(true); Toast.makeText(this, "Temporary web cache cleared.", Toast.LENGTH_SHORT).show() })
+        entries.add("Home" to { loadHome() })
+        entries.add("New tab" to { addTab() })
+        entries.add((if (tabsVisible) "Hide side tabs" else "Show side tabs") to { toggleTabs() })
+        entries.add("Find in page" to { browser.showFindDialog(null, true) })
         if (selectionMode) {
-            menu.menu.add("Select all tabs").setOnMenuItemClickListener { selectedTabs.clear(); selectedTabs.addAll(tabs.indices); refreshTabRail(); true }
-            menu.menu.add("Close selected (${selectedTabs.size})").setOnMenuItemClickListener { closeSelectedTabs(); true }
-            menu.menu.add("Close other tabs").setOnMenuItemClickListener { closeOtherTabs(); true }
-            menu.menu.add("Cancel selection").setOnMenuItemClickListener { selectionMode = false; selectedTabs.clear(); refreshTabRail(); true }
+            entries.add("Select all tabs" to { selectedTabs.clear(); selectedTabs.addAll(tabs.indices); refreshTabRail() })
+            entries.add("Close selected (" + selectedTabs.size + ")" to { closeSelectedTabs() })
+            entries.add("Close other tabs" to { closeOtherTabs() })
+            entries.add("Cancel selection" to { selectionMode = false; selectedTabs.clear(); refreshTabRail() })
         }
-        menu.menu.add("Share page").setOnMenuItemClickListener {
-            val share = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, browser.url ?: HOME_URL)
-            }
+        entries.add("Share page" to {
+            val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, browser.url ?: HOME_URL) }
             startActivity(Intent.createChooser(share, "Share page"))
-            true
+        })
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(16))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(12, 12, 15))
+                cornerRadii = floatArrayOf(dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), 0f, 0f, 0f, 0f)
+                setStroke(dp(1), Color.rgb(105, 24, 36))
+            }
         }
-        menu.show()
+        panel.addView(TextView(this).apply {
+            text = "RUSTITE  /  MENU"; textSize = 11f; letterSpacing = 0.14f
+            setTextColor(accentColor); setPadding(dp(4), dp(6), 0, dp(12))
+        })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        entries.forEachIndexed { index, item ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = rounded(if (index % 2 == 0) Color.rgb(23, 23, 27) else Color.rgb(16, 16, 19), 12)
+                setPadding(dp(14), 0, dp(12), 0)
+            }
+            row.addView(TextView(this).apply { text = item.first; textSize = 14f; setTextColor(textColor); gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            row.addView(TextView(this).apply { text = "›"; textSize = 24f; setTextColor(accentColor); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(24), dp(48)))
+            row.setOnClickListener { dialog.dismiss(); item.second.invoke() }
+            list.addView(row, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(6) })
+        }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(list) }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val dialog = android.app.Dialog(this)
+        dialog.setContentView(panel)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout(-1, minOf(resources.displayMetrics.heightPixels * 82 / 100, dp(650)))
+            setGravity(Gravity.BOTTOM)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            attributes = attributes.apply { dimAmount = 0.72f }
+        }
+        dialog.show()
+        dialog.window?.setLayout(-1, minOf(resources.displayMetrics.heightPixels * 82 / 100, dp(650)))
+        dialog.window?.setGravity(Gravity.BOTTOM)
     }
 
     private fun openSecureDnsSettings() {
@@ -812,18 +845,18 @@ browser = WebView(this)
               <meta name="color-scheme" content="dark">
               <title>Rustite Home</title>
               <style>
-                *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#332044 0%,#17151f 38%,#0d0e13 78%);color:#f5f3fa;font-family:Arial,sans-serif}
-                .wrap{max-width:760px;margin:auto;padding:11vh 24px 48px}.brand{text-align:center;font-size:13px;letter-spacing:5px;color:#d241ff;font-weight:800}
+                *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#3a1017 0%,#160d10 38%,#070709 78%);color:#f5f3fa;font-family:Arial,sans-serif}
+                .wrap{max-width:760px;margin:auto;padding:11vh 24px 48px}.brand{text-align:center;font-size:13px;letter-spacing:5px;color:#eb2337;font-weight:800}
                 h1{text-align:center;font-size:clamp(38px,9vw,64px);letter-spacing:3px;margin:12px 0 4px;font-weight:900}
-                .tag{text-align:center;color:#a7a2b4;font-size:13px;letter-spacing:2px;margin-bottom:38px}
-                .search{display:flex;background:#211e2b;border:1px solid #70418b;border-radius:17px;padding:7px;box-shadow:0 0 28px #b52bff24}
+                .tag{text-align:center;color:#a49a9e;font-size:13px;letter-spacing:2px;margin-bottom:38px}
+                .search{display:flex;background:#17171b;border:1px solid #78202d;border-radius:17px;padding:7px;box-shadow:0 0 28px #ff26331f}
                 .search input{min-width:0;flex:1;background:transparent;border:0;outline:0;color:white;font-size:16px;padding:12px}
-                .search button{border:0;border-radius:12px;background:#c52bf0;color:white;font-weight:800;padding:0 20px;font-size:14px}
+                .search button{border:0;border-radius:12px;background:#d91f35;color:white;font-weight:800;padding:0 20px;font-size:14px}
                 h2{font-size:11px;letter-spacing:3px;color:#aaa3b8;margin:38px 0 14px}
                 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-                a.tile{display:flex;min-height:94px;flex-direction:column;justify-content:center;align-items:center;gap:10px;text-decoration:none;color:#f5f3fa;background:#1c1b25;border:1px solid #393044;border-radius:16px;font-size:13px;font-weight:700}
-                .icon{font-size:25px;color:#db62ff}.tile:active{border-color:#d241ff;background:#292033}
-                .foot{text-align:center;color:#777184;font-size:11px;letter-spacing:2px;margin-top:42px}
+                a.tile{display:flex;min-height:94px;flex-direction:column;justify-content:center;align-items:center;gap:10px;text-decoration:none;color:#f5f3fa;background:#151519;border:1px solid #382027;border-radius:16px;font-size:13px;font-weight:700}
+                .icon{font-size:25px;color:#ff5365}.tile:active{border-color:#eb2337;background:#281116}
+                .foot{text-align:center;color:#82777c;font-size:11px;letter-spacing:2px;margin-top:42px}
                 @media(min-width:600px){.wrap{padding-top:13vh}.grid{grid-template-columns:repeat(3,1fr)}}
               </style>
             </head>
