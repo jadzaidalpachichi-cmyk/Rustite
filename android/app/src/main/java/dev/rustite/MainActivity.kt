@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var tabActionPopup: android.widget.PopupWindow? = null
     private var updateReceiverRegistered = false
     private var accountStatusRefresh: (() -> Unit)? = null
+    private var cloudSyncEnabled = false
     private var pendingUpdateDownloadId = -1L
     private val updateDownloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -435,6 +436,7 @@ browser = WebView(this)
             .putString("session_tabs", storedTabs.toString())
             .putInt("session_active_tab", activeTab.coerceIn(0, tabs.lastIndex))
             .apply()
+        if (cloudSyncEnabled) scheduleCloudSync()
     }
 
     private fun restoreBrowserSession() {
@@ -491,6 +493,8 @@ browser = WebView(this)
         entries.add("Rustite account" to { showAccountScreen() })
         entries.add("Check for updates" to { checkForUpdates() })
         entries.add("Secure DNS · Android Private DNS" to { openSecureDnsSettings() })
+        entries.add("Bookmark this page" to { addCurrentBookmark() })
+        entries.add("Saved bookmarks" to { showBookmarks() })
         entries.add("Reload page" to { browser.reload() })
         entries.add("Clear cached files" to { browser.clearCache(true); Toast.makeText(this, "Temporary web cache cleared.", Toast.LENGTH_SHORT).show() })
         entries.add("Home" to { loadHome() })
@@ -603,10 +607,14 @@ browser = WebView(this)
         val register = makeButton("Create account with email", backgroundColor, textColor, 50)
         val signIn = makeButton("Sign in with email", backgroundColor, textColor, 50)
         val verify = makeButton("Resend verification email", backgroundColor, textColor, 50)
+        val googleLink = makeButton("Link Google account (optional)", backgroundColor, textColor, 50)
+        val syncNow = makeButton("Sync tabs, bookmarks & settings", accentColor, Color.WHITE, 50)
         val signOut = makeButton("Sign out", backgroundColor, textColor, 50)
         authButtons.addView(register, LinearLayout.LayoutParams(-1, dp(50)))
         authButtons.addView(signIn, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
         authButtons.addView(verify, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        authButtons.addView(googleLink, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        authButtons.addView(syncNow, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
         authButtons.addView(signOut, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
         card.addView(authButtons)
         screen.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
@@ -705,19 +713,153 @@ browser = WebView(this)
                 Toast.makeText(this, if (task.isSuccessful) "Verification email sent." else task.exception?.localizedMessage ?: "Could not send verification email.", Toast.LENGTH_LONG).show()
             }
         }
+        googleLink.setOnClickListener {
+            val auth = authOrExplain() ?: return@setOnClickListener
+            val user = auth.currentUser
+            if (user == null) {
+                Toast.makeText(this, "Sign in to Rustite first, then link Google.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val provider = com.google.firebase.auth.OAuthProvider.newBuilder("google.com").build()
+            auth.startActivityForLinkWithProvider(this, provider).addOnSuccessListener {
+                Toast.makeText(this, "Google account linked.", Toast.LENGTH_LONG).show()
+                refresh()
+            }.addOnFailureListener { error ->
+                Toast.makeText(this, error.localizedMessage ?: "Google linking failed. Check that Google is enabled in Firebase Authentication.", Toast.LENGTH_LONG).show()
+            }
+        }
+        syncNow.setOnClickListener { showCloudSyncChoices() }
         signOut.setOnClickListener {
+            cloudSyncEnabled = false
             authOrExplain()?.signOut()
             refresh()
             Toast.makeText(this, "Signed out of Rustite.", Toast.LENGTH_SHORT).show()
         }
         val note = TextView(this).apply {
-            text = "Sign-in is optional. Rustite does not sync website passwords in this step. Keep your password private and use a unique one."
+            text = "Sign-in is optional. Sync requires Firestore to be enabled in Firebase. Google linking is optional and requires the Google provider enabled. Website passwords are not synced."
             textSize = 12f; setTextColor(mutedColor); setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(dp(4), dp(16), dp(4), 0)
         }
         screen.addView(note)
         setContentView(screen)
         refresh()
+    }
+
+
+    private fun addCurrentBookmark() {
+        val url = normalizedTabUrl(browser.url)
+        if (url == "rustite://home") {
+            Toast.makeText(this, "Open a website before bookmarking it.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val list = try { org.json.JSONArray(prefs.getString("bookmarks", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        for (i in 0 until list.length()) if (list.optJSONObject(i)?.optString("url") == url) {
+            Toast.makeText(this, "Already bookmarked.", Toast.LENGTH_SHORT).show(); return
+        }
+        list.put(org.json.JSONObject().put("url", url).put("title", tabs.getOrNull(activeTab)?.title ?: url))
+        prefs.edit().putString("bookmarks", list.toString()).apply()
+        if (cloudSyncEnabled) scheduleCloudSync()
+        Toast.makeText(this, "Bookmark saved.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showBookmarks() {
+        val list = try { org.json.JSONArray(prefs.getString("bookmarks", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        if (list.length() == 0) { Toast.makeText(this, "No saved bookmarks yet.", Toast.LENGTH_SHORT).show(); return }
+        val titles = Array(list.length()) { i -> list.optJSONObject(i)?.optString("title", "Saved page") ?: "Saved page" }
+        android.app.AlertDialog.Builder(this).setTitle("Rustite bookmarks").setItems(titles) { _, index ->
+            val url = list.optJSONObject(index)?.optString("url").orEmpty()
+            if (url.startsWith("https://") || url.startsWith("http://")) navigate(url)
+        }.setNegativeButton("Close", null).show()
+    }
+
+    private fun showCloudSyncChoices() {
+        val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+        if (user == null || !user.isEmailVerified) {
+            Toast.makeText(this, "Sign in and verify your email before syncing.", Toast.LENGTH_LONG).show(); return
+        }
+        val choices = arrayOf("Upload this device to cloud", "Restore cloud data to this device")
+        android.app.AlertDialog.Builder(this).setTitle("Rustite cloud sync").setItems(choices) { _, choice ->
+            cloudSyncEnabled = true
+            if (choice == 0) uploadCloudData() else restoreCloudData()
+        }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun cloudPayload(): Map<String, Any> {
+        val settings = org.json.JSONObject()
+        listOf("brightness", "search_engine", "javascript", "desktop", "tabs_visible").forEach { key ->
+            if (prefs.contains(key)) settings.put(key, prefs.all[key])
+        }
+        return mapOf(
+            "session_tabs" to (prefs.getString("session_tabs", "[]") ?: "[]"),
+            "session_active_tab" to prefs.getInt("session_active_tab", 0),
+            "bookmarks" to (prefs.getString("bookmarks", "[]") ?: "[]"),
+            "settings_json" to settings.toString(),
+            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+        )
+    }
+
+    private fun cloudDocument() = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+        .collection("rustiteUsers").document(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser!!.uid)
+
+    private fun uploadCloudData() {
+        try {
+            cloudDocument().set(cloudPayload()).addOnSuccessListener {
+                prefs.edit().putBoolean("cloud_sync_enabled", true).apply()
+                cloudSyncEnabled = true
+                Toast.makeText(this, "Rustite data uploaded. Sync is enabled on this device.", Toast.LENGTH_LONG).show()
+            }.addOnFailureListener { error ->
+                Toast.makeText(this, "Cloud upload failed: ${error.localizedMessage ?: "check Firestore setup"}", Toast.LENGTH_LONG).show()
+            }
+        } catch (error: Exception) {
+            Toast.makeText(this, "Cloud sync unavailable: ${error.localizedMessage ?: "Firebase setup needed"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun restoreCloudData() {
+        try {
+            cloudDocument().get().addOnSuccessListener { document ->
+                if (!document.exists()) {
+                    Toast.makeText(this, "No cloud backup exists yet. Choose Upload this device first.", Toast.LENGTH_LONG).show(); return@addOnSuccessListener
+                }
+                prefs.edit()
+                    .putString("session_tabs", document.getString("session_tabs") ?: "[]")
+                    .putInt("session_active_tab", (document.getLong("session_active_tab") ?: 0L).toInt())
+                    .putString("bookmarks", document.getString("bookmarks") ?: "[]")
+                    .apply()
+                try {
+                    val settings = org.json.JSONObject(document.getString("settings_json") ?: "{}")
+                    val edit = prefs.edit()
+                    listOf("brightness", "search_engine", "javascript", "desktop", "tabs_visible").forEach { key ->
+                        if (settings.has(key)) when (val value = settings.get(key)) {
+                            is Boolean -> edit.putBoolean(key, value)
+                            is Number -> edit.putFloat(key, value.toFloat())
+                            is String -> edit.putString(key, value)
+                        }
+                    }
+                    edit.putBoolean("cloud_sync_enabled", true).apply()
+                } catch (_: Exception) { }
+                cloudSyncEnabled = true
+                restoreBrowserSession()
+                if (tabs.isEmpty()) tabs.add(TabState())
+                activeTab = activeTab.coerceIn(0, tabs.lastIndex)
+                loadTabAt(activeTab)
+                Toast.makeText(this, "Cloud data restored to this device.", Toast.LENGTH_LONG).show()
+            }.addOnFailureListener { error ->
+                Toast.makeText(this, "Cloud restore failed: ${error.localizedMessage ?: "check Firestore setup"}", Toast.LENGTH_LONG).show()
+            }
+        } catch (error: Exception) {
+            Toast.makeText(this, "Cloud sync unavailable: ${error.localizedMessage ?: "Firebase setup needed"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val cloudSyncHandler = Handler(Looper.getMainLooper())
+    private val cloudSyncRunnable = Runnable { uploadCloudData() }
+    private fun scheduleCloudSync() {
+        if (!cloudSyncEnabled) return
+        val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+        if (user == null || !user.isEmailVerified) return
+        cloudSyncHandler.removeCallbacks(cloudSyncRunnable)
+        cloudSyncHandler.postDelayed(cloudSyncRunnable, 1800)
     }
 
     private fun restoreBrowserScreen() {
