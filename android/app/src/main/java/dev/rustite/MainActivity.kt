@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private var selectionMode = false
     private var tabActionPopup: android.widget.PopupWindow? = null
     private var updateReceiverRegistered = false
+    private var accountStatusRefresh: (() -> Unit)? = null
     private var pendingUpdateDownloadId = -1L
     private val updateDownloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -616,7 +617,7 @@ browser = WebView(this)
             Toast.makeText(this, "Firebase is not configured yet. Add your Rustite Firebase app config to enable accounts.", Toast.LENGTH_LONG).show()
             null
         }
-        fun refresh() {
+        fun renderAccountStatus() {
             val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
             status.text = when {
                 user == null -> "SIGNED OUT"
@@ -632,6 +633,17 @@ browser = WebView(this)
             verify.alpha = if (verify.isEnabled) 1f else 0.45f
             signOut.alpha = if (signOut.isEnabled) 1f else 0.45f
         }
+        fun refresh() {
+            val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+            if (user == null) {
+                renderAccountStatus()
+                return
+            }
+            // Email verification happens outside Rustite. Reload the Firebase user
+            // so isEmailVerified reflects the server's latest account state.
+            user.reload().addOnCompleteListener { renderAccountStatus() }
+        }
+        accountStatusRefresh = { refresh() }
         fun credentialsDialog(create: Boolean) {
             val auth = authOrExplain() ?: return
             val fields = LinearLayout(this).apply {
@@ -709,6 +721,7 @@ browser = WebView(this)
     }
 
     private fun restoreBrowserScreen() {
+        accountStatusRefresh = null
         setContentView(browserRoot)
     }
 
@@ -1084,6 +1097,8 @@ browser = WebView(this)
             browser.onResume()
         }
         loadingAnimator?.resume()
+        // The user may have verified their email in another app/browser.
+        accountStatusRefresh?.invoke()
     }
 
     override fun onTrimMemory(level: Int) {
