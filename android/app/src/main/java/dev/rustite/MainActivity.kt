@@ -883,7 +883,8 @@ browser = WebView(this)
         heading("APPEARANCE")
         content.addView(TextView(this).apply { text = "Website brightness"; textSize = 14f; setTextColor(textColor) })
         val brightness = android.widget.SeekBar(this).apply {
-            max = 100            progress = (prefs.getFloat("brightness", 1f) * 100).toInt().coerceIn(5, 100)
+            max = 100
+            progress = (prefs.getFloat("brightness", 1f) * 100).toInt().coerceIn(5, 100)
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
                     val level = value.coerceAtLeast(5) / 100f
@@ -1182,7 +1183,8 @@ browser = WebView(this)
         activeTab = 0
         selectedTabs.clear()
         selectionMode = false
-        dismissTabActionPopup()        loadTabAt(0)
+        dismissTabActionPopup()
+        loadTabAt(0)
         saveBrowserSession()
     }
 
