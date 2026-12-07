@@ -42,5 +42,7 @@ android {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-auth")
     implementation("androidx.activity:activity-ktx:1.10.1")
 }
