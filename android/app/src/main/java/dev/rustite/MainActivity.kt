@@ -218,6 +218,7 @@ browser = WebView(this)
                     tabs[activeTab].title = safeTitle
                     tabs[activeTab].url = browser.url?.let { if (it.startsWith(HOME_URL)) "rustite://home" else it } ?: tabs[activeTab].url
                     refreshTabRail()
+                    saveBrowserSession()
                 }
             }
         }
@@ -235,6 +236,7 @@ browser = WebView(this)
                 uiHandler.postDelayed(showLoadingOverlay, 450)
                 address.setText(if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty())
                 if (tabs.isNotEmpty()) tabs[activeTab].url = if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty()
+                saveBrowserSession()
             }
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
                 if (request?.isForMainFrame == true) {
@@ -272,6 +274,7 @@ browser = WebView(this)
                 if (tabs.isNotEmpty()) {
                     tabs[activeTab].url = if (url?.startsWith(HOME_URL) == true) "rustite://home" else url.orEmpty()
                     refreshTabRail()
+                    saveBrowserSession()
                 }
             }
         }
@@ -328,11 +331,50 @@ browser = WebView(this)
         root.addView(bottomToolbar, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(7) })
         setContentView(root)
 
-        tabs.add(TabState())
+        restoreBrowserSession()
+        if (tabs.isEmpty()) tabs.add(TabState())
+        activeTab = activeTab.coerceIn(0, tabs.lastIndex)
         refreshTabRail()
         if (savedInstanceState != null) {
-            if (browser.restoreState(savedInstanceState) == null) loadHome()
-        } else loadHome()
+            if (browser.restoreState(savedInstanceState) == null) loadTabAt(activeTab)
+        } else loadTabAt(activeTab)
+    }
+
+    private fun saveBrowserSession() {
+        if (tabs.isEmpty()) return
+        if (::browser.isInitialized && activeTab in tabs.indices) {
+            tabs[activeTab].url = normalizedTabUrl(browser.url)
+        }
+        val storedTabs = org.json.JSONArray()
+        tabs.forEach { tab ->
+            storedTabs.put(org.json.JSONObject().apply {
+                put("url", normalizedTabUrl(tab.url))
+                put("title", tab.title)
+            })
+        }
+        prefs.edit()
+            .putString("session_tabs", storedTabs.toString())
+            .putInt("session_active_tab", activeTab.coerceIn(0, tabs.lastIndex))
+            .apply()
+    }
+
+    private fun restoreBrowserSession() {
+        tabs.clear()
+        val raw = prefs.getString("session_tabs", null) ?: return
+        try {
+            val storedTabs = org.json.JSONArray(raw)
+            for (i in 0 until storedTabs.length()) {
+                val item = storedTabs.optJSONObject(i) ?: continue
+                tabs.add(TabState(
+                    url = normalizedTabUrl(item.optString("url", "rustite://home")),
+                    title = item.optString("title", "New tab")
+                ))
+            }
+            activeTab = prefs.getInt("session_active_tab", 0).coerceIn(0, maxOf(0, tabs.lastIndex))
+        } catch (_: Exception) {
+            tabs.clear()
+            activeTab = 0
+        }
     }
 
     private fun makeButton(label: String, fill: Int, foreground: Int, size: Int): Button =
@@ -706,6 +748,7 @@ browser = WebView(this)
         selectedTabs.clear()
         refreshTabRail()
         loadHome()
+        saveBrowserSession()
     }
 
     private fun normalizedTabUrl(url: String?): String =
@@ -725,6 +768,7 @@ browser = WebView(this)
         if (target == "rustite://home" || target.isBlank() || target == "about:blank") loadHome()
         else browser.loadUrl(target)
         refreshTabRail()
+        saveBrowserSession()
     }
 
     private fun closeTab(index: Int) {
@@ -736,6 +780,7 @@ browser = WebView(this)
         if (index < activeTab) activeTab--
         else if (index == activeTab) activeTab = minOf(index, tabs.lastIndex)
         loadTabAt(activeTab)
+        saveBrowserSession()
     }
 
     private fun closeSelectedTabs() {
@@ -754,6 +799,7 @@ browser = WebView(this)
         selectedTabs.clear()
         selectionMode = false
         loadTabAt(activeTab)
+        saveBrowserSession()
     }
 
     private fun closeOtherTabs() {
@@ -765,6 +811,7 @@ browser = WebView(this)
         selectedTabs.clear()
         selectionMode = false
         loadTabAt(0)
+        saveBrowserSession()
     }
 
     private fun navigate(input: String) {
@@ -779,6 +826,7 @@ browser = WebView(this)
         tabs[activeTab].icon = null
         refreshTabRail()
         browser.loadUrl(candidate)
+        saveBrowserSession()
         address.clearFocus()
     }
 
@@ -788,6 +836,7 @@ browser = WebView(this)
     }
 
     override fun onPause() {
+        saveBrowserSession()
         if (::browser.isInitialized) {
             browser.onPause()
             browser.pauseTimers()
@@ -823,6 +872,7 @@ browser = WebView(this)
     }
 
     override fun onDestroy() {
+        saveBrowserSession()
         if (updateReceiverRegistered) {
             try { unregisterReceiver(updateDownloadReceiver) } catch (_: Exception) { }
             updateReceiverRegistered = false
