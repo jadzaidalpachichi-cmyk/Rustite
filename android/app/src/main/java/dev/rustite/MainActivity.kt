@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.app.DownloadManager
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -197,6 +198,8 @@ browser = WebView(this)
         browser.setBackgroundColor(Color.WHITE)
         browser.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
         browser.settings.domStorageEnabled = true
+        // Let Chromium reuse its disk/memory cache rather than bypassing it.
+        browser.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
         browser.settings.loadsImagesAutomatically = true
         browser.settings.allowFileAccess = false
         browser.settings.allowContentAccess = false
@@ -360,6 +363,11 @@ browser = WebView(this)
         menu.menu.add("Check for updates").setOnMenuItemClickListener { checkForUpdates(); true }
         menu.menu.add("Secure DNS · Android Private DNS").setOnMenuItemClickListener { openSecureDnsSettings(); true }
         menu.menu.add("Reload").setOnMenuItemClickListener { browser.reload(); true }
+        menu.menu.add("Clear cached files").setOnMenuItemClickListener {
+            browser.clearCache(true)
+            Toast.makeText(this, "Temporary web cache cleared.", Toast.LENGTH_SHORT).show()
+            true
+        }
         menu.menu.add("Home").setOnMenuItemClickListener { loadHome(); true }
         menu.menu.add("New tab").setOnMenuItemClickListener { addTab(); true }
         menu.menu.add(if (tabsVisible) "Hide side tabs" else "Show side tabs")
@@ -644,11 +652,8 @@ browser = WebView(this)
                     true
                 }
             }
-            tabButton.alpha = 0f
-            tabButton.scaleX = 0.86f
-            tabButton.scaleY = 0.86f
+            // Avoid restarting per-tab animations every time a title/favicon changes.
             tabRail.addView(tabButton, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
-            tabButton.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190).setStartDelay((index.coerceAtMost(5) * 24).toLong()).start()
         }
         tabRail.addView(makeButton("+", backgroundColor, accentColor, 48).apply {
             contentDescription = "New tab"
@@ -746,6 +751,36 @@ browser = WebView(this)
     override fun onSaveInstanceState(outState: Bundle) {
         if (::browser.isInitialized) browser.saveState(outState)
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onPause() {
+        if (::browser.isInitialized) {
+            browser.onPause()
+            browser.pauseTimers()
+        }
+        loadingAnimator?.pause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::browser.isInitialized) {
+            browser.resumeTimers()
+            browser.onResume()
+        }
+        loadingAnimator?.resume()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Favicons are decorative and can be recreated; release them first under pressure.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            tabs.forEach { it.icon = null }
+            if (::tabRail.isInitialized) refreshTabRail()
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && ::browser.isInitialized) {
+            browser.clearFocus()
+        }
     }
 
     @Deprecated("Deprecated in Android API, retained for broad device compatibility")
